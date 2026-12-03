@@ -1,0 +1,39 @@
+# Layout da página de carta. NÃO VALIDADO contra uma página real: a Liga bloqueia o coletor.
+# Ao obter uma página, salve-a em workers/tests/fixtures/liga/reais/ e ajuste só este arquivo.
+[rotulos]                 # preço já rotulado na página
+menor = "precos-menor"
+medio = "precos-medio"
+maior = "precos-maior"
+
+# Dados embutidos em <script>: "variavel = <JSON>". Os campos dizem onde está cada informação.
+[[ofertas]]
+variavel = "cards_stock"
+preco = "precoFinal"
+vendedor = "lj_id"
+quantidade = "quant"
+condicao = "qualid"
+idioma = "idioma"
+acabamento = "extras"
+
+[[historico_precos]]
+variavel = "price_history"
+data = "data"
+menor = "menor"
+medio = "medio"
+maior = "maior"
+
+[[vendas]]
+variavel = "sales_history"
+id = "id"
+data = "data"
+preco = "preco"
+quantidade = "quantidade"
+condicao = "condicao"
+
+[condicoes]               # código da fonte -> condição do PokeDecks
+"1" = "M"
+"2" = "NM"
+"3" = "SP"
+"4" = "MP"
+"5" = "HP"
+"6" = "D"

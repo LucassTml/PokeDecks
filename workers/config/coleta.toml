@@ -1,0 +1,48 @@
+# Ritmo e limites de cada fonte. O intervalo é o mínimo entre inícios de requisição, em segundos.
+[padrao]
+intervalo = 2.0
+timeout = 35
+tentativas = 4
+espera = 2
+espera_maxima = 120
+max_bytes = 16000000
+robots = false
+user_agent = "card-catalog-client/1.0"
+
+[fontes.tcgdex]
+intervalo = 0.12          # API aberta; a concorrência é limitada por TCGDEX_CONCURRENCY
+[fontes.ptax]
+intervalo = 0.5
+[fontes.tcgcsv]
+intervalo = 0.4           # a fonte pede pelo menos 100 ms e no máximo 10 mil requisições/dia
+timeout = 120
+[fontes.yuyutei]
+intervalo = 4.0
+robots = true
+[fontes.liga]
+intervalo = 4.0
+intervalo_minimo = 2.0    # a variável de ambiente não consegue ficar abaixo disto
+timeout = 25
+tentativas = 3
+espera = 5
+max_bytes = 8000000
+robots = true
+
+[recorte]                 # validação da fase 1
+pt = ["me04", "me05", "me06"]
+ja = ["S12a"]
+
+[rodizio]
+fichas_por_execucao = 1500
+fichas_horas = 24
+liga_por_execucao = 100
+liga_horas = 24
+liga_prioritarias_horas = 6
+
+[mapeamento]
+minimo_fuzzy = 0.74
+
+[historico]               # arquivos diários do tcgcsv
+inicio = 2024-02-08
+passo_dias = 7
+recentes_diarios = 30

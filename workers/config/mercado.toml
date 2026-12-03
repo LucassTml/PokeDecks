@@ -1,0 +1,34 @@
+[preco_justo]
+janela_dias = 90
+meia_vida_dias = 14       # uma venda de 14 dias atrás pesa metade da de hoje
+vendas_minimas = 3        # abaixo disso o preço internacional completa o cálculo
+
+[boas_compras]
+desconto_minimo = 0.15
+preco_minimo = 10.0
+score_minimo = 45
+leituras_minimas = 3
+
+[importacao]              # estimativas editáveis do custo de trazer a carta
+frete_fixo_brl = 25.0
+imposto = 0.60            # alíquota aplicada sobre produto + frete
+icms = 0.17               # cobrado "por dentro"
+taxa_cartao = 0.0438      # IOF e tarifa
+vantagem_minima = 0.20
+preco_minimo = 60.0
+
+[indices]
+top = 100
+membros_minimos = 10
+preco_minimo = 5.0
+dias = 400
+
+[curva]
+janela_dias = 120
+passo_dias = 7
+colecoes_minimas = 2
+amostra_minima = 8
+preco_minimo_usd = 1.0
+
+[alertas]
+rearme = true

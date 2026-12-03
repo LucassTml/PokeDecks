@@ -1,0 +1,32 @@
+# Limites e pesos do selo. São pontos de partida: ajuste aqui, nunca no código.
+verde = 75
+amarelo = 45
+leituras_minimas = 3
+
+[limites]
+nova_dias = 30
+recente_dias = 60
+desatualizado_horas = 48
+vendas_minimas = 3
+muitas_ofertas = 8
+pedido_vendido = 1.5
+dispersao = 3.0
+coeficiente_variacao = 0.6
+salto = 1.3
+vendedores_minimos = 3
+concentracao = 0.5
+internacional_alto = 2.0
+internacional_baixo = 0.5
+fator_importacao = 1.3    # frete e impostos estimados na comparação
+
+[penalidades]
+nova = 28
+recente = 14
+liquidez = 18
+pedido_vendido = 15
+dispersao = 14
+salto = 20
+concentracao = 15
+internacional = 15
+desatualizado = 25
+historico = 18

@@ -10,25 +10,30 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.2.0",
+    "@radix-ui/react-slot": "^1.2.3",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.98.0",
+    "@tailwindcss/postcss": "^4.2.0",
+    "class-variance-authority": "^0.7.1",
+    "lightweight-charts": "^5.3.0",
+    "lucide-react": "^0.577.0",
     "next": "16.5.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "lucide-react": "^0.577.0",
-    "@supabase/supabase-js": "^2.98.0",
-    "@radix-ui/react-slot": "^1.2.3",
-    "class-variance-authority": "^0.7.1",
-    "recharts": "^3.7.0",
-    "@fontsource-variable/inter": "^5.2.0",
     "tailwindcss": "^4.2.0",
-    "@tailwindcss/postcss": "^4.2.0"
+    "tesseract.js": "^7.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.57.0",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "supabase": "^3.5.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.0",
-    "@playwright/test": "^1.57.0",
-    "@electric-sql/pglite": "^0.3.14"
+    "vitest": "^4.0.0"
   }
 }
