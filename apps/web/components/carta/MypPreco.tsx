@@ -16,38 +16,30 @@ export function vinculoMypValido(id: string | null | undefined, url: string | nu
   }
 }
 
+/**
+ * O mesmo quadro que o script oficial (mypcards.com/js/embed.js) insere, criado direto. O script dentro de um quadro
+ * isolado tirava a origem do widget, que ficava em branco; e assim nenhum script externo roda nesta página.
+ */
 function Widget({ id }: { id: string }) {
   const quadro = useRef<HTMLIFrameElement>(null);
-  const [altura, setAltura] = useState(220);
-  const [tema, setTema] = useState<'claro' | 'escuro' | null>(null);
+  const [altura, setAltura] = useState<number | null>(null);
+  const [falhou, setFalhou] = useState(false);
   useEffect(() => {
-    const ler = () => setTema(document.documentElement.dataset.theme === 'dark' ? 'escuro' : 'claro');
     const medir = (e: MessageEvent) => {
       const valor = e.data?.altura;
-      if (e.source === quadro.current?.contentWindow && e.data?.tipo === 'pokedecks:myp' && typeof valor === 'number' && valor > 0 && valor <= 2000) setAltura(Math.ceil(valor));
+      if (e.origin === 'https://mypcards.com' && e.source === quadro.current?.contentWindow && e.data?.tipo === 'myp-widget-altura' && typeof valor === 'number' && valor > 0 && valor <= 2000) setAltura(Math.ceil(valor));
     };
-    ler();
+    const prazo = setTimeout(() => setFalhou(true), 10_000);
     window.addEventListener('message', medir);
-    window.addEventListener('pokedecks:tema', ler);
-    return () => { window.removeEventListener('message', medir); window.removeEventListener('pokedecks:tema', ler); };
+    return () => { clearTimeout(prazo); window.removeEventListener('message', medir); };
   }, []);
-  if (!tema) return <div className="osso h-40" />;
-  // O script externo só tem acesso a este documento isolado (sandbox sem allow-same-origin).
-  const documento = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html{color-scheme:${tema === 'escuro' ? 'dark' : 'light'}}body{margin:0;font:14px system-ui}p{padding:8px;margin:0}</style></head><body>
-<div data-myp-carta="${id}" data-myp-tema="${tema}" data-myp-alinhamento="esquerda"></div>
-<p id="falha" hidden>O MYP Cards está indisponível agora. Use o link "Abrir no MYP Cards".</p>
-<script>
-addEventListener('message', function (e) {
-  var q = document.querySelector('iframe'), d = e.data;
-  if (!q || e.source !== q.contentWindow || !d || d.tipo !== 'myp-widget-altura') return;
-  if (typeof d.altura !== 'number' || !isFinite(d.altura) || d.altura < 1 || d.altura > 2000) return;
-  q.style.height = Math.ceil(d.altura) + 'px';
-  parent.postMessage({ tipo: 'pokedecks:myp', altura: d.altura + 4 }, '*');
-});
-<\/script>
-<script src="https://mypcards.com/js/embed.js" async onerror="document.getElementById('falha').hidden=false"><\/script></body></html>`;
-  return <iframe key={tema} ref={quadro} title="Consulta de preço no MYP Cards" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={documento} style={{ height: altura, colorScheme: 'normal' }} className="block w-full border-0" />;
+  return (
+    <>
+      <iframe ref={quadro} title="Consulta de preço no MYP Cards" src={`https://mypcards.com/embed/carta/${id}`} sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin"
+        style={{ height: altura ?? 160, maxWidth: 360, colorScheme: 'light dark' }} className="block w-full border-0" />
+      {falhou && altura === null && <p role="status" className="sub mt-2">O MYP Cards está indisponível agora. Use o link Abrir no MYP Cards.</p>}
+    </>
+  );
 }
 
 /** Consulta opcional: o preço do MYP não entra no histórico, no selo nem na carteira. */

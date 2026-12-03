@@ -1,10 +1,10 @@
 import path from 'node:path';
 
 const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-// O widget do MYP roda num iframe isolado (srcdoc), que herda esta política.
+// Só o quadro do MYP Cards é externo; nenhum script de terceiros roda na página.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://mypcards.com${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://assets.tcgdex.net",
   "font-src 'self' data:",
