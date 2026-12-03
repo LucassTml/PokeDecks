@@ -18,3 +18,4 @@ playwright-report/
 *.zip
 worker-state/
 
+apps/web/public/ocr/
