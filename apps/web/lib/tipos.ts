@@ -21,6 +21,8 @@ export interface Mercado {
   international_brl: number | null; japan_brl: number | null; fair_brl: number | null; fair_method: string | null; score: number | null;
   level: Nivel | null; reasons: string[]; partial: boolean | null; median_30: number | null; sales_30: number | null;
   liga_nm_min_brl: number | null; liga_nm_at: string | null;
+  /** Resumo público da Liga: média vendida e piso de unidades nos últimos 3 meses. */
+  sold_90_avg_brl: number | null; sold_90_min_brl: number | null; sold_90_units: number | null; sold_90_at: string | null;
 }
 export interface Variante { id: string; card_id: string; finish: string; is_primary: boolean }
 export interface PrecoAtual {

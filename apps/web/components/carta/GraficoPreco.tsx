@@ -11,8 +11,10 @@ const ORDEM = ['liga', 'tcgplayer', 'cardmarket', 'yuyutei'];
 export function montarSeries(historico: PontoPreco[], volume: PontoVenda[]): Serie[] {
   const series = new Map<string, Serie>();
   for (const p of historico) {
-    const id = `${p.source}:${p.kind}`;
-    const s = series.get(id) ?? { id, rotulo: `${FONTES[p.source] ?? p.source} · ${TIPOS_PRECO[p.kind] ?? p.kind}`, cor: `--c-${p.source}`, pontos: [], faixa: true };
+    // O preço vendido que vem junto das leituras é o resumo de 3 meses da fonte, não a venda do dia.
+    const resumo = p.kind === 'vendido';
+    const id = resumo ? `${p.source}:vendido3m` : `${p.source}:${p.kind}`;
+    const s = series.get(id) ?? { id, rotulo: `${FONTES[p.source] ?? p.source} · ${TIPOS_PRECO[p.kind] ?? p.kind}${resumo ? ' (média de 3 meses)' : ''}`, cor: `--c-${p.source}`, pontos: [], faixa: !resumo, tracejada: resumo };
     s.pontos.push({ day: p.day, valor: p.brl, min: p.min_brl, max: p.max_brl });
     series.set(id, s);
   }

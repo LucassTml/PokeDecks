@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { brl, condicao, data, decimal, FONTES, num, TIPOS_PRECO, urlCarta } from '../../lib/formato';
+import { brl, condicao, data, decimal, faixaVendas, FONTES, num, TIPOS_PRECO, urlCarta } from '../../lib/formato';
 import type { CartaLista, PrecoAtual } from '../../lib/tipos';
 import { Atualizado, Tempo } from '../Tempo';
 import { Titulo } from '../ui';
@@ -13,7 +13,7 @@ interface Linha { idioma: string; valor: number | null; fonte: string | null; qu
 
 /** A mesma carta em cada idioma, sempre com fonte e horário. */
 export function linhasPorIdioma(carta: CartaLista, precos: PrecoAtual[], equivalentes: CartaLista[]): Linha[] {
-  const achar = (fonte: string, estado?: string) => precos.find(p => p.source === fonte && p.condition === (estado ?? 'unspecified'));
+  const achar = (fonte: string, estado?: string) => precos.find(p => p.kind !== 'vendido' && p.source === fonte && p.condition === (estado ?? 'unspecified'));
   const linha = (idioma: string, p: PrecoAtual | undefined, fonte: string): Linha => ({ idioma, valor: p?.brl ?? null, fonte: p?.source ?? fonte, quando: p?.captured_at ?? null });
   const par = equivalentes[0];
   const ligada = (idioma: string): Linha => par
@@ -46,7 +46,7 @@ export function Comparacao({ carta, precos, equivalentes }: { carta: CartaLista;
 }
 
 export function TabelaFontes({ precos, ingles }: { precos: PrecoAtual[]; ingles: boolean }) {
-  const gerais = precos.filter(p => p.condition === 'unspecified').sort((a, b) => ORDEM.indexOf(a.source) - ORDEM.indexOf(b.source));
+  const gerais = precos.filter(p => p.condition === 'unspecified').sort((a, b) => ORDEM.indexOf(a.source) - ORDEM.indexOf(b.source) || Number(a.kind === 'vendido') - Number(b.kind === 'vendido'));
   const liga = precos.filter(p => p.source === 'liga' && p.condition !== 'unspecified').sort((a, b) =>
     Number(a.condition.includes('·')) - Number(b.condition.includes('·')) || ESTADOS.indexOf(a.condition.split('·')[0]) - ESTADOS.indexOf(b.condition.split('·')[0]));
   if (!gerais.length && !liga.length) return null;
@@ -58,11 +58,11 @@ export function TabelaFontes({ precos, ingles }: { precos: PrecoAtual[]; ingles:
           <thead><tr><th>Fonte</th><th className="num">Menor</th><th className="num">Médio</th><th className="num">Maior</th><th className="num">Anúncios</th><th>Atualização</th></tr></thead>
           <tbody>{gerais.map(p => (
             <tr key={p.source + p.kind + p.condition}>
-              <td><span className="font-medium">{FONTES[p.source] ?? p.source}</span><span className="block text-xs text-ink-3">{TIPOS_PRECO[p.kind]}{p.source === 'liga' ? ' · todos os estados e acabamentos' : ''}{ingles && ['tcgplayer', 'cardmarket'].includes(p.source) ? ' · carta em inglês' : ''}</span></td>
+              <td><span className="font-medium">{FONTES[p.source] ?? p.source}</span><span className="block text-xs text-ink-3">{TIPOS_PRECO[p.kind]}{p.kind === 'vendido' ? `, ${faixaVendas(p.offers ?? 1)}` : ''}{p.source === 'liga' ? ' · todos os estados e acabamentos' : ''}{ingles && ['tcgplayer', 'cardmarket'].includes(p.source) ? ' · carta em inglês' : ''}</span></td>
               <td className="num">{brl(p.min_brl, '–')}</td>
               <td className="num font-medium">{brl(p.average == null ? null : p.brl, '–')}{original(p) && <span className="block whitespace-nowrap text-xs font-normal text-ink-3">{original(p)}</span>}</td>
               <td className="num">{brl(p.max_brl, '–')}</td>
-              <td className="num">{p.offers == null ? '–' : num(p.offers)}</td>
+              <td className="num">{p.offers == null || p.kind === 'vendido' ? '–' : num(p.offers)}</td>
               <td className="whitespace-nowrap text-xs text-ink-2"><Tempo valor={p.captured_at} />{p.rate_day && p.currency !== 'BRL' && <span className="block text-ink-3">PTAX de {data(p.rate_day)}</span>}</td>
             </tr>
           ))}</tbody>

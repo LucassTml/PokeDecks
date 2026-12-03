@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ExternalLink, GitCompareArrows } from 'lucide-react';
 import { expectativa, type PontoCurva } from '../../lib/analise';
 import { carregarCarta, type DadosCarta } from '../../lib/dados';
-import { acabamento, brl, buscaLiga, condicao, data, dataHora, FONTES, IDIOMAS, num, numeroImpresso, pct, raridade, TIPOS_PRECO, urlCarta, urlColecao } from '../../lib/formato';
+import { acabamento, brl, buscaLiga, condicao, data, dataHora, faixaVendas, FONTES, IDIOMAS, num, numeroImpresso, pct, raridade, TIPOS_PRECO, urlCarta, urlColecao } from '../../lib/formato';
 import { Ajuda } from '../Ajuda';
 import { CartaImagem } from '../CartaImagem';
 import { Atualizado } from '../Tempo';
@@ -72,10 +72,12 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
                 {m.partial && <p className="fine mt-2">Avaliação parcial: a fonte não informa todos os sinais (por exemplo, vendas concluídas).</p>}
                 {trocas.length > 1 && <details className="mt-2 text-sm"><summary className="text-ink-2">Histórico do selo</summary><ul className="mt-2 space-y-1.5">{trocas.slice(0, 12).map(s => <li key={s.day + s.source} className="flex items-center gap-2"><span className="w-24 text-xs text-ink-3">{data(s.day)}</span><Selo nivel={s.level} score={s.score} /></li>)}</ul></details>}
                 <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">
-                  <Metrica rotulo="Preço justo" ajuda="Mediana das vendas recentes, com mais peso para as mais novas. Com poucas vendas, se apoia no preço internacional convertido." detalhe={!justo ? 'Sem dados suficientes' : justo.method === 'internacional' ? 'Só preço internacional' : `${justo.sales_used} vendas${justo.method === 'misto' ? ' + internacional' : ''}`}>{brl(m.fair_brl, '–')}</Metrica>
+                  <Metrica rotulo="Preço justo" ajuda="Mediana das vendas recentes, com mais peso para as mais novas. Com poucas vendas, se apoia no preço internacional convertido." detalhe={!justo ? 'Sem dados suficientes' : justo.method === 'internacional' ? 'Só preço internacional' : `${/3m/.test(justo.method) ? 'Média vendida em 3 meses' : `${justo.sales_used} vendas`}${justo.method.startsWith('misto') ? ' + internacional' : ''}`}>{brl(m.fair_brl, '–')}</Metrica>
                   <Metrica rotulo="Menor na Liga" ajuda="O menor preço publicado pela Liga vale para qualquer estado de conservação. Quando os anúncios da carta já foram lidos, mostramos o menor em estado quase novo." detalhe={m.liga_nm_min_brl != null ? `Quase nova · geral ${brl(m.liga_min_brl)}` : 'Qualquer estado'}>{brl(m.liga_nm_min_brl ?? m.liga_min_brl, '–')}</Metrica>
                   <Metrica rotulo="Internacional" ajuda="Mediana entre TCGplayer e Cardmarket, convertida pela PTAX da data da leitura. Para cartas em português, é o preço da carta em inglês.">{brl(m.international_brl, '–')}</Metrica>
-                  <Metrica rotulo="Vendas em 30 dias" ajuda="Vendas concluídas informadas pela fonte. Um traço significa que nenhuma fonte ativa informa vendas.">{m.sales_30 == null ? '–' : num(m.sales_30)}</Metrica>
+                  {m.sales_30 == null && m.sold_90_units != null
+                    ? <Metrica rotulo="Vendido na Liga" ajuda="Média das vendas concluídas dos últimos 3 meses, publicada pela Liga. Soma estados, idiomas e cartas graduadas." detalhe={faixaVendas(m.sold_90_units)}>{brl(m.sold_90_avg_brl)}</Metrica>
+                    : <Metrica rotulo="Vendas em 30 dias" ajuda="Vendas concluídas informadas pela fonte. Um traço significa que nenhuma fonte ativa informa vendas.">{m.sales_30 == null ? '–' : num(m.sales_30)}</Metrica>}
                 </div>
               </>
             )}
@@ -109,7 +111,9 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
           {meu.vendas.length ? (
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Últimas vendas"><table className="tabela"><thead><tr><th>Data</th><th>Fonte</th><th>Estado</th><th className="num">Quantidade</th><th className="num">Preço</th></tr></thead>
               <tbody>{meu.vendas.map(v => <tr key={v.id}><td>{data(v.sold_at)}</td><td>{FONTES[v.source] ?? v.source}</td><td>{v.condition ? condicao(v.condition) : '–'}</td><td className="num">{num(v.quantity)}</td><td className="num">{brl(v.brl)}</td></tr>)}</tbody></table></div>
-          ) : <p className="sub">Nenhuma fonte ativa informa vendas concluídas desta carta. Os sinais do selo que dependem delas ficam desligados.</p>}
+          ) : <p className="sub">{m?.sold_90_units != null
+            ? `A Liga publica o resumo: ${faixaVendas(m.sold_90_units)}, em média a ${brl(m.sold_90_avg_brl)}. A lista venda por venda exige login na Liga e não é lida.`
+            : 'Nenhuma fonte ativa informou vendas concluídas desta carta. Os sinais do selo que dependem delas ficam desligados.'}</p>}
         </section>
         <section aria-labelledby="t-dados" className="panel p-4 sm:p-5">
           <Titulo id="t-dados">Dados da carta</Titulo>

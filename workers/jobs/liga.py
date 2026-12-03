@@ -5,11 +5,12 @@ import hashlib
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 from psycopg.types.json import Json
 
 from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, confere, corresponder,
-                             ler_pagina, ligar_colecao, ligar_edicoes, url_carta, url_item, url_segura)
+                             ler_colecao, ler_pagina, ligar_colecao, ligar_edicoes, url_carta, url_colecao, url_item, url_segura)
 from ..banco import Cambio, Execucao, RitmoBanco, execucao, gravar_precos, reais
 from ..config import carregar
 from ..modelos import Venda
@@ -292,12 +293,19 @@ def liga_importar(conexao, run: Execucao, *, variante: str, arquivo: Path) -> No
 
 def liga_reprocessar(conexao, run: Execucao, *, dia: str) -> None:
     """Reprocessa as respostas brutas de um dia, útil depois de ajustar config/liga.toml."""
-    vinculos = {r["url"]: r["variant_id"] for r in conexao.execute(
+    consulta = lambda url: tuple(sorted(parse_qsl(urlsplit(url).query)))
+    vinculos = {consulta(r["url"]): r["variant_id"] for r in conexao.execute(
         "select url, variant_id from source_mappings where source = 'liga' and status in ('approved', 'automatic') and url is not null")}
+    colecoes = {consulta(url_colecao(r["liga_code"])): r for r in conexao.execute("select id, liga_code from sets where liga_code is not null")}
     for url, resposta in Arquivo().ler("liga", dia):
-        if resposta.status != 200 or url not in vinculos:
+        if resposta.status != 200:
             continue
-        linhas = conexao.execute(CARTA, (vinculos[url],)).fetchall()
+        if consulta(url) in colecoes:
+            colecao = colecoes[consulta(url)]
+            gravar_colecao(conexao, colecao["id"], colecao["liga_code"], ler_colecao(resposta.corpo), resposta.quando, run)
+        if consulta(url) not in vinculos:
+            continue
+        linhas = conexao.execute(CARTA, (vinculos[consulta(url)],)).fetchall()
         try:
             gravar_paginas(conexao, run, ler_variantes(resposta.corpo, resposta.quando, linhas), linhas)
         except LayoutDesconhecido:

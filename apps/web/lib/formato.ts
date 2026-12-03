@@ -35,6 +35,8 @@ export const FONTES: Record<string, string> = {
   liga: 'Liga', tcgplayer: 'TCGplayer', cardmarket: 'Cardmarket', yuyutei: 'Yuyu-tei (Japão)', internacional: 'Internacional', myp_cards: 'MYP Cards',
 };
 export const TIPOS_PRECO: Record<string, string> = { pedido: 'preço pedido', vendido: 'preço vendido', referencia: 'referência de mercado' };
+/** A Liga publica só a faixa de unidades vendidas: o banco guarda o piso dela (1 significa menos de 5). */
+export const faixaVendas = (piso: number) => (piso < 5 ? 'menos de 5 vendas em 3 meses' : `mais de ${num(piso)} vendas em 3 meses`);
 export const CONDICOES = ['M', 'NM', 'SP', 'MP', 'HP', 'D'] as const;
 export const NOME_CONDICAO: Record<string, string> = {
   M: 'Mint', NM: 'Quase nova', SP: 'Pouco usada', MP: 'Usada', HP: 'Muito usada', D: 'Danificada', unspecified: 'Não informada',
