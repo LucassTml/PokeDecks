@@ -8,7 +8,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
 from typing import Any, Iterable, Literal
@@ -21,6 +21,7 @@ from ..modelos import LeituraPreco, Modelo
 from ..rede import Cliente
 
 BASE = "https://www.ligapokemon.com.br/"
+URL_EDICOES = BASE + "?view=cards/edicoes"
 
 
 class LayoutDesconhecido(ValueError):
@@ -296,6 +297,48 @@ def confere(pagina: PaginaLiga, nomes: Iterable[str | None], codigo: str | None,
         and normalizar(pagina.nome) in {normalizar(n) for n in nomes if n}
 
 
+class Edicao(Modelo):
+    codigo: str
+    nome_en: str
+    nome_pt: str
+    lancamento: date | None
+
+
+def ler_edicoes(html: bytes) -> list[Edicao]:
+    """Lista de coleções da Liga: código, nomes e data de lançamento."""
+    grupos = variavel_js(html.decode("utf-8", errors="replace"), carregar("liga")["lista_edicoes"]["variavel"])
+    if not isinstance(grupos, dict):
+        raise LayoutDesconhecido("A página de edições mudou de formato.")
+    campo, vistas = carregar("liga")["lista_edicoes"], {}
+    for item in (e for grupo in grupos.values() if isinstance(grupo, list) for e in grupo if isinstance(e, dict)):
+        codigo = str(item.get(campo["codigo"]) or "").strip()
+        dia = str(item.get(campo["lancamento"]) or "")[:10]
+        if codigo:
+            vistas[codigo] = Edicao(codigo=codigo, nome_en=str(item.get(campo["nome_en"]) or "").strip(), nome_pt=str(item.get(campo["nome_pt"]) or "").strip(),
+                                    lancamento=date.fromisoformat(dia) if re.fullmatch(r"(19|20)\d\d-\d\d-\d\d", dia) else None)
+    return list(vistas.values())
+
+
+def ligar_edicoes(edicoes: list[Edicao], colecoes: list[dict], dias: int) -> dict[str, str]:
+    """Código da Liga por coleção. PT exige nome igual; JP exige código igual. Data distante ou empate fica sem vínculo."""
+    ligadas: dict[str, str] = {}
+    for c in colecoes:
+        if c["language"] == "ja":
+            achadas = [e for e in edicoes if normalizar(e.codigo) == normalizar(c["tcg_id"])]
+        else:
+            nomes = {normalizar(n) for n in (c["name"], c["name_en"]) if n}
+            achadas = [e for e in edicoes if nomes & {normalizar(n) for n in (e.nome_en, e.nome_pt) if n}]
+        if c["release_date"]:
+            achadas = [e for e in achadas if e.lancamento and abs((e.lancamento - c["release_date"]).days) <= dias]
+        if len(achadas) == 1:
+            ligadas[c["id"]] = achadas[0].codigo
+    # Um código não pode servir a duas coleções do mesmo idioma.
+    usos: dict[tuple[str, str], int] = {}
+    for chave, codigo in ligadas.items():
+        usos[chave[:2], codigo] = usos.get((chave[:2], codigo), 0) + 1
+    return {chave: codigo for chave, codigo in ligadas.items() if usos[chave[:2], codigo] == 1}
+
+
 class Liga:
     fonte = "liga"
 
@@ -307,6 +350,9 @@ class Liga:
 
     def buscar_candidatos(self, nome: str) -> list[Candidato]:
         return ler_candidatos(self.cliente.get(url_busca(nome)).corpo)
+
+    def buscar_edicoes(self) -> list[Edicao]:
+        return ler_edicoes(self.cliente.get(URL_EDICOES).corpo)
 
     def buscar_pagina(self, url: str, **carta) -> PaginaLiga:
         if not url_segura(url) or parse_qs(urlsplit(url).query).get("view") != ["cards/card"]:

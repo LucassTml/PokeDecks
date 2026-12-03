@@ -8,8 +8,8 @@ from pathlib import Path
 
 from psycopg.types.json import Json
 
-from ..adapters.liga import (BASE, Candidato, Identidade, LayoutDesconhecido, Liga, PaginaLiga, confere, corresponder, ler_pagina,
-                             url_carta, url_segura)
+from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, confere, corresponder,
+                             ler_pagina, ligar_edicoes, url_carta, url_segura)
 from ..banco import Cambio, Execucao, RitmoBanco, execucao, gravar_precos, reais
 from ..config import carregar
 from ..modelos import Venda
@@ -241,3 +241,29 @@ def liga_links(conexao, run: Execucao, *, colecao: str) -> None:
             [(d["id"], url_carta(d["name_en"] or d["name"], d["number"], d["official"], d["liga_code"]),
               "Link montado pelo código da coleção; falta conferir a página.") for d in dados])
     run.contagens["sugeridos"] = len(dados)
+
+
+def gravar_edicoes(conexao, run: Execucao, edicoes: list[Edicao]) -> None:
+    """Preenche o código das coleções (sem trocar o que o admin definiu) e os lançamentos futuros anunciados."""
+    colecoes = conexao.execute("select id, tcg_id, language, name, name_en, release_date from sets where liga_code is null").fetchall()
+    ligadas = ligar_edicoes(edicoes, colecoes, carregar("liga")["lista_edicoes"]["dias"])
+    with conexao.transaction(), conexao.cursor() as cur:
+        cur.executemany("update sets set liga_code = %s where id = %s and liga_code is null", [(c, i) for i, c in ligadas.items()])
+        futuras = [e for e in edicoes if e.nome_pt and e.lancamento and e.lancamento > datetime.now(timezone.utc).date()]
+        cur.execute("delete from releases where source_url = %s", (URL_EDICOES,))
+        cur.executemany("""insert into releases (language, name, release_date, source_url, notes)
+            select 'pt', %(n)s, %(d)s, %(u)s, %(o)s where not exists (
+              select 1 from sets where language = 'pt' and (sem_acento(name) = sem_acento(%(n)s) or sem_acento(name_en) = sem_acento(%(e)s)))""",
+            [{"n": e.nome_pt, "e": e.nome_en, "d": e.lancamento, "u": URL_EDICOES, "o": f"Data anunciada na Liga ({e.codigo})"} for e in futuras])
+    run.contagens.update(edicoes=len(edicoes), colecoes_ligadas=len(ligadas), sem_codigo=len(colecoes) - len(ligadas), futuras=len(futuras))
+
+
+def liga_colecoes(conexao, run: Execucao) -> None:
+    """Uma consulta à lista de edições da Liga. Rode depois do catálogo."""
+    if not reservar_fila(conexao):
+        run.parcial("A fila da Liga está em uso; a lista de edições fica para a próxima execução.")
+        return
+    try:
+        gravar_edicoes(conexao, run, abrir_fonte(conexao).buscar_edicoes())
+    finally:
+        conexao.execute("select pg_advisory_unlock(hashtext('fila_liga'))")

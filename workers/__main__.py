@@ -21,6 +21,7 @@ JOBS = {
     "liga-importar": (liga.liga_importar, "Lê uma página da Liga salva por você",
                       {"--variante": {"required": True}, "--arquivo": {"required": True, "type": Path}}),
     "liga-reprocessar": (liga.liga_reprocessar, "Reprocessa as respostas brutas de um dia", {"--dia": {"required": True}}),
+    "liga-colecoes": (liga.liga_colecoes, "Códigos das coleções e lançamentos na Liga", {}),
     "liga-links": (liga.liga_links, "Sugere links pelo código da coleção", {"--colecao": {"required": True}}),
     "internacional": (precos.internacional, "Preços do TCGplayer via tcgcsv", {"--forcar": {"action": "store_true"}}),
     "historico": (precos.historico, "Arquivos diários do tcgcsv", {"--limite": {"type": int}}),

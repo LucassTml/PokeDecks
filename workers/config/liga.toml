@@ -47,3 +47,11 @@ codigos = ["11", "17", "37", "29"]
 menor = "precos-menor"
 medio = "precos-medio"
 maior = "precos-maior"
+
+[lista_edicoes]           # página "Edições", usada para preencher o código de cada coleção
+variavel = "jsonEditions"
+codigo = "acronym"
+nome_en = "nameen"
+nome_pt = "namept"
+lancamento = "dtrelease"
+dias = 150                # distância máxima entre a data da Liga e a do catálogo
