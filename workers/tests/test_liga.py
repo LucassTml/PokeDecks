@@ -1,118 +1,77 @@
-import gzip
-import io
-from datetime import datetime, timezone
+"""O layout da Liga só foi testado com fixtures sintéticas: a fonte bloqueia o coletor."""
 from decimal import Decimal
-from email.message import Message
-from pathlib import Path
 
+import httpx
 import pytest
 
-from workers.liga import (
-    BASE_URL, Candidate, CardIdentity, LigaAdapter, LigaBlocked, LigaLayoutError,
-    match_card, parse_candidates, parse_prices, search_url,
-)
+from workers.adapters.liga import (BASE, Candidato, Identidade, LayoutDesconhecido, Liga, corresponder, ler_candidatos, ler_pagina,
+                                   url_busca, url_carta, variavel_js)
+
+from .conftest import AGORA, FIXTURES
+
+PASTA = FIXTURES / "liga"
+CARTA = Identidade("Pikachu ex", "sv01", "25", "pt", "holo")
+URL = BASE + "?view=cards/card&card=Pikachu+ex&ed=sv01"
 
 
-FIXTURES = Path(__file__).parent / "fixtures" / "liga"
-INSTANT = datetime(2026, 12, 3, 18, tzinfo=timezone.utc)
-CARD = CardIdentity("Pikachu ex", "sv01", "25", "pt", "holo")
-URL = BASE_URL + "?view=cards/card&card=Pikachu+ex&ed=sv01"
+def test_busca_e_resultados():
+    assert "card=Mr.+Mime+%26+Cia" in url_busca("Mr. Mime & Cia")
+    assert url_carta("Pikachu ex", "238", 191, "SSP").endswith("card=Pikachu+ex+%28238%2F191%29&ed=SSP&num=238")
+    candidatos = ler_candidatos((PASTA / "search.html").read_bytes())
+    assert [c.identidade for c in candidatos] == [Identidade("Pikachu", numero="025/190")]
+    parcial = corresponder(Identidade("Pikachu", "S12a", "25", "ja", "holo"), candidatos)
+    assert parcial.status == "pending" and parcial.candidato is candidatos[0]
 
 
-def test_quoted_lookup_and_search_results():
-    assert "card=Mr.+Mime+%26+Cia" in search_url("Mr. Mime & Cia")
-    candidates = parse_candidates((FIXTURES / "search.html").read_bytes())
-    assert len(candidates) == 1
-    assert candidates[0].identity == CardIdentity("Pikachu", number="025/190")
-    partial = match_card(CardIdentity("Pikachu", "S12a", "25", "ja", "holo"), candidates)
-    assert partial.status == "pending" and partial.candidate is candidates[0]
+def test_so_aprova_sozinho_o_par_identico_e_unico():
+    exato = Candidato(Identidade("Pikachu-EX", "SV01", "025/198", "pt", "holo"), URL)
+    outro = Candidato(Identidade("Pikachu", "sv01", "25", "pt", "holo"), URL + "&id=2")
+    errado = Candidato(Identidade("Pikachu ex", "sv01", "25", "ja", "holo"), URL + "&id=3")
+    assert corresponder(CARTA, [outro, exato, errado]).status == "automatic"
+    assert corresponder(CARTA, [exato, Candidato(exato.identidade, URL + "&id=4")]).candidato is None
+    assert corresponder(CARTA, [outro]).status == "pending"
+    assert corresponder(CARTA, [errado]).candidato is None
+    assert corresponder(CARTA, [Candidato(CARTA, "https://example.com")]).candidato is None
 
 
-def test_unique_exact_match_and_conflicts():
-    exact = Candidate(CardIdentity("Pikachu-EX", "SV01", "025/198", "pt", "holo"), URL)
-    other = Candidate(CardIdentity("Pikachu", "sv01", "25", "pt", "holo"), URL + "&id=2")
-    wrong = Candidate(CardIdentity("Pikachu ex", "sv01", "25", "ja", "holo"), URL + "&id=3")
-    assert match_card(CARD, [other, exact, wrong]).status == "automatic"
-    assert match_card(CARD, [exact, Candidate(exact.identity, URL + "&id=4")]).candidate is None
-    assert match_card(CARD, [other]).status == "pending"
-    assert match_card(CARD, [wrong]).candidate is None
-    assert match_card(CARD, [Candidate(CARD, "https://example.com")]).candidate is None
+def test_precos_rotulados_e_agregados_sem_inventar_campos():
+    rotulos = ler_pagina((PASTA / "labels.html").read_bytes(), AGORA)
+    assert (rotulos.minimo, rotulos.medio, rotulos.maximo) == (Decimal("950.00"), Decimal("1100.30"), Decimal("1300.90"))
+    assert rotulos.ofertas is None and rotulos.vendedores is None and rotulos.vendas == []
+    corpo = (PASTA / "aggregate.html").read_bytes()
+    agregado = ler_pagina(corpo, AGORA)
+    assert (agregado.minimo, agregado.maximo, agregado.ofertas, agregado.medio) == (Decimal("19.99"), Decimal("31.50"), 3, None)
+    for invalido in (corpo.replace(b"BRL", b"USD"), corpo.replace(b"19.99", b"299.00"), b"<h1>Ops</h1>"):
+        with pytest.raises(LayoutDesconhecido):
+            ler_pagina(invalido, AGORA)
 
 
-def test_reads_native_currency_and_preserves_absent_fields():
-    labels = parse_prices((FIXTURES / "labels.html").read_bytes(), INSTANT)
-    assert labels.average == Decimal("1100.30") and labels.offers_count is None
-    assert labels.captured_at == INSTANT and labels.currency == "BRL"
-    body = (FIXTURES / "aggregate.html").read_bytes()
-    aggregate = parse_prices(body, INSTANT)
-    assert (aggregate.minimum, aggregate.maximum, aggregate.offers_count) == (Decimal("19.99"), Decimal("31.50"), 3)
-    assert aggregate.average is None
-    for invalid in (body.replace(b"BRL", b"USD"), body.replace(b"19.99", b"299.00"), b"<h1>Ops</h1>"):
-        with pytest.raises(LigaLayoutError):
-            parse_prices(invalid, INSTANT)
+def test_ofertas_historico_e_vendas():
+    pagina = ler_pagina((PASTA / "completa.html").read_bytes(), AGORA)
+    assert (pagina.ofertas, pagina.vendedores, pagina.maior_vendedor) == (3, 2, pytest.approx(2 / 3))
+    assert (pagina.minimo, pagina.maximo) == (Decimal("100.00"), Decimal("150.50"))
+    # Data futura e linha com mínimo acima da média são descartadas.
+    assert [p.medio for p in pagina.historico] == [Decimal("95.00")]
+    assert [(v.preco, v.condicao, v.id_externo) for v in pagina.vendas] == [(Decimal("99.90"), "NM", "v1")]
+    atual, antiga = pagina.leituras("pt:x|holo")
+    assert atual.origem == "leitura" and antiga.origem == "historico_fonte" and atual.tipo == "pedido"
 
 
-class FakeResponse(io.BytesIO):
-    def __init__(self, body, status=200, **headers):
-        super().__init__(body)
-        self.status = status
-        self.headers = Message()
-        for key, value in headers.items():
-            self.headers[key] = value
+def test_variavel_js_le_json_sem_executar_codigo():
+    assert variavel_js("var a = [1, 2];", "a") == [1, 2]
+    assert variavel_js("""x = '{"k": "d\\'agua"}';""", "x") == {"k": "d'agua"}
+    assert variavel_js("obj.a = 1", "a") is None
+    assert variavel_js("a = funcao()", "a") is None
 
 
-def test_challenge_stops_batch_and_saves_raw(tmp_path, monkeypatch):
-    adapter = LigaAdapter(tmp_path)
-    called = []
-
-    def challenge(request, timeout):
-        called.append(request.full_url)
-        return FakeResponse((FIXTURES / "block.html").read_bytes(), 403, **{"Cf-Mitigated": "challenge"})
-
-    monkeypatch.setattr(adapter.opener, "open", challenge)
-    with pytest.raises(LigaBlocked, match="403"):
-        adapter.search_candidates(CARD)
-    with pytest.raises(LigaBlocked):
-        adapter.fetch_prices(URL)
-    assert called == [BASE_URL + "robots.txt"]
-    (raw,) = tmp_path.rglob("*.gz")
-    assert gzip.decompress(raw.read_bytes()) == (FIXTURES / "block.html").read_bytes()
+def test_adapter_recusa_endereco_de_outro_dominio(cliente_falso):
+    cliente, pedidos, _ = cliente_falso("liga", lambda r: httpx.Response(200))
+    for url in ("https://example.org/?view=cards/card", BASE + "?view=cards/search"):
+        with pytest.raises(ValueError):
+            Liga(cliente).buscar_pagina(url)
+    assert pedidos == []
 
 
-def test_robots_wildcard_prevents_request(tmp_path, monkeypatch):
-    adapter = LigaAdapter(tmp_path)
-    called = []
-
-    def robots(request, timeout):
-        called.append(request.full_url)
-        return FakeResponse(b"User-agent: *\nDisallow: /*view=cards/card*\n")
-
-    monkeypatch.setattr(adapter.opener, "open", robots)
-    with pytest.raises(LigaBlocked, match="proibida"):
-        adapter.fetch_prices(URL)
-    assert called == [BASE_URL + "robots.txt"]
-
-
-def test_backoff_preserves_capture_and_respects_retry_after(tmp_path, monkeypatch):
-    adapter = LigaAdapter(tmp_path)
-    responses = iter([
-        FakeResponse(b"User-agent: *\nAllow: /\nCrawl-delay: 8"),
-        FakeResponse(b"Too many requests", 429, **{"Retry-After": "12"}),
-        FakeResponse((FIXTURES / "labels.html").read_bytes()),
-    ])
-    delays = []
-    monkeypatch.setattr("workers.liga.time.sleep", delays.append)
-    monkeypatch.setattr("workers.liga.time.monotonic", lambda: 0)
-    monkeypatch.setattr(adapter.opener, "open", lambda request, timeout: next(responses))
-    assert adapter.fetch_prices(URL).average == Decimal("1100.30")
-    assert delays == [0.0, 8.0, 12.0]
-    assert len(list(tmp_path.rglob("*.gz"))) == 3
-
-
-def test_fails_closed_on_unusable_robots_and_off_domain_urls(tmp_path, monkeypatch):
-    adapter = LigaAdapter(tmp_path)
-    monkeypatch.setattr(adapter.opener, "open", lambda *a, **kw: FakeResponse(b"<html>Login</html>"))
-    with pytest.raises(ValueError, match="origem"):
-        adapter.fetch_prices("https://example.org/?view=cards/card")
-    with pytest.raises(LigaBlocked, match="robots.txt"):
-        adapter.check_access()
+@pytest.mark.parametrize("arquivo", sorted((PASTA / "reais").glob("*.html")) if (PASTA / "reais").exists() else [])
+def test_paginas_reais_salvas_pelo_usuario(arquivo):
+    assert ler_pagina(arquivo.read_bytes(), AGORA).leituras("teste")

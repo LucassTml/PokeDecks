@@ -8,10 +8,10 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable, Iterator, Protocol
 from urllib.parse import urlsplit
 
 import httpx
@@ -74,10 +74,19 @@ def _segundos(cabecalho: str, agora: datetime) -> float:
         return 0.0
 
 
+class Ritmo(Protocol):
+    """Memória do ritmo entre execuções (ver banco.RitmoBanco)."""
+    def ler(self) -> dict | None: ...
+    def gravar(self, proxima: datetime, intervalo: float, robots: str | None) -> None: ...
+
+
+VALIDADE_ROBOTS = timedelta(hours=24)
+
+
 class Cliente:
     def __init__(self, fonte: str, *, arquivo: Arquivo | None = None, transporte: httpx.BaseTransport | None = None,
                  dormir: Callable[[float], None] = time.sleep, relogio: Callable[[], float] = time.monotonic,
-                 arquivar: bool = True):
+                 arquivar: bool = True, ritmo: Ritmo | None = None):
         geral = carregar("coleta")
         self.cfg = geral["padrao"] | geral["fontes"].get(fonte, {})
         self.fonte, self.arquivo, self.arquivar = fonte, arquivo or Arquivo(), arquivar
@@ -95,6 +104,14 @@ class Cliente:
         self.bloqueio: str | None = None
         self.proxima = 0.0
         self.trava = threading.Lock()
+        self.ritmo, self.robots_salvo = ritmo, None
+        salvo = ritmo.ler() if ritmo else None
+        if salvo:
+            agora = datetime.now(timezone.utc)
+            self.intervalo = max(self.intervalo, float(salvo["interval_seconds"]))
+            self.proxima = self.relogio() + max(0.0, (salvo["next_at"] - agora).total_seconds())
+            if salvo["robots"] is not None and agora - salvo["robots_at"] < VALIDADE_ROBOTS:
+                self.robots_salvo = salvo["robots"]
 
     def _bloquear(self, motivo: str) -> None:
         self.bloqueio = motivo
@@ -107,6 +124,12 @@ class Cliente:
             self.proxima = inicio + self.intervalo
         if inicio > agora:
             self.dormir(inicio - agora)
+        self._lembrar()
+
+    def _lembrar(self, robots: str | None = None) -> None:
+        if self.ritmo:
+            espera = max(0.0, self.proxima - self.relogio())
+            self.ritmo.gravar(datetime.now(timezone.utc) + timedelta(seconds=espera), self.intervalo, robots)
 
     def _requisitar(self, url: str) -> Resposta:
         for tentativa in range(self.cfg["tentativas"]):
@@ -126,7 +149,7 @@ class Cliente:
                     self.arquivo.guardar(self.fonte, url, status, corpo, quando)
                 previa = corpo[:50000].lower()
                 desafio = (resposta.headers.get("cf-mitigated") == "challenge" or b"<title>just a moment" in previa
-                           or b"/cdn-cgi/challenge-platform/" in previa)
+                           or b"_cf_chl_opt" in previa)
                 if status in (401, 403) or desafio:
                     self._bloquear(f"A fonte {self.fonte} bloqueou a consulta (HTTP {status}"
                                    f"{', desafio anti-robô' if desafio else ''}). Coleta interrompida.")
@@ -150,23 +173,27 @@ class Cliente:
         partes = urlsplit(url)
         raiz = f"{partes.scheme}://{partes.netloc}"
         if raiz not in self.regras:
-            resposta = self._requisitar(raiz + "/robots.txt")
-            if resposta.status == 404:
-                texto = ""
-            elif resposta.status == 200 and not resposta.corpo.lstrip().startswith(b"<"):
-                texto = resposta.corpo.decode("utf-8-sig", errors="replace")
-            else:
-                self._bloquear(f"robots.txt de {self.fonte} indisponível (HTTP {resposta.status}).")
+            texto = self.robots_salvo if self.robots_salvo is not None else self._ler_robots(raiz)
             regras = Protego.parse(texto)
             pausa, ritmo = regras.crawl_delay(self.agente), regras.request_rate(self.agente)
             if pausa is not None:
                 self.intervalo = max(self.intervalo, float(pausa))
             if ritmo and ritmo.requests:
                 self.intervalo = max(self.intervalo, ritmo.seconds / ritmo.requests)
-            self.proxima = max(self.proxima, self.relogio() + self.intervalo)
+            if self.robots_salvo is None:
+                self.proxima = max(self.proxima, self.relogio() + self.intervalo)
+                self._lembrar(texto)
             self.regras[raiz] = regras
         if not self.regras[raiz].can_fetch(url, self.agente):
             self._bloquear(f"A rota está proibida pelo robots.txt de {self.fonte}.")
+
+    def _ler_robots(self, raiz: str) -> str:
+        resposta = self._requisitar(raiz + "/robots.txt")
+        if resposta.status == 404:
+            return ""
+        if resposta.status != 200 or resposta.corpo.lstrip().startswith(b"<"):
+            self._bloquear(f"robots.txt de {self.fonte} indisponível (HTTP {resposta.status}).")
+        return resposta.corpo.decode("utf-8-sig", errors="replace")
 
     def get(self, url: str) -> Resposta:
         self.verificar_acesso(url)

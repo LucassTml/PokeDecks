@@ -53,6 +53,24 @@ def execucao(conexao, job: str) -> Iterator[Execucao]:
                         (item.status, Json(item.contagens), item.erro, numero))
 
 
+class RitmoBanco:
+    """Guarda no banco a próxima consulta permitida e o robots.txt lido de cada fonte."""
+
+    def __init__(self, conexao, fonte: str):
+        self.conexao, self.fonte = conexao, fonte
+
+    def ler(self) -> dict | None:
+        return self.conexao.execute("select * from source_state where source = %s", (self.fonte,)).fetchone()
+
+    def gravar(self, proxima, intervalo: float, robots: str | None) -> None:
+        self.conexao.execute("""
+            insert into source_state (source, next_at, interval_seconds, robots, robots_at)
+            values (%(f)s, %(p)s, %(i)s, %(r)s, case when %(r)s::text is not null then now() end)
+            on conflict (source) do update set next_at = excluded.next_at, interval_seconds = excluded.interval_seconds,
+              robots = coalesce(excluded.robots, source_state.robots), robots_at = coalesce(excluded.robots_at, source_state.robots_at),
+              updated_at = now()""", {"f": self.fonte, "p": proxima, "i": intervalo, "r": robots})
+
+
 class Cambio:
     """PTAX válida na data pedida: a última igual ou anterior, nunca uma futura."""
 

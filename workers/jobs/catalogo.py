@@ -14,7 +14,7 @@ from ..modelos import Colecao, FichaCarta
 from ..rede import FonteIndisponivel
 
 # Sufixos que não fazem parte do nome da espécie. Em japonês eles vêm colados ao nome.
-SUFIXO = re.compile(r"(?:[ -]?(?:VMAX|VSTAR|V-UNION|GX|EX|ex|BREAK|LV\.X|Star|☆|δ)| V|(?<=[぀-ヿ])V)$")
+SUFIXO = re.compile(r"(?:[ -]|(?<=[぀-ヿ]))(?:VMAX|VSTAR|V-UNION|GX|EX|ex|BREAK|LV\.X|Star|☆|δ|V)$")
 
 
 def cambio(conexao, run: Execucao, *, inicio: date | None = None) -> None:
@@ -159,7 +159,7 @@ def nome_da_especie(nomes: list[str]) -> str:
     return SUFIXO.sub("", min(nomes, key=lambda n: (len(n), n)))
 
 
-def especies(conexao) -> None:
+def especies(conexao, run: Execucao | None = None) -> None:
     grupos: dict[int, dict[str, list[str]]] = {}
     for linha in conexao.execute("""select dex[1] as dex, language, coalesce(case when language = 'pt' then name_en end, name) as nome
                                     from cards where cardinality(dex) = 1 and category in ('Pokémon', 'Pokemon')""").fetchall():

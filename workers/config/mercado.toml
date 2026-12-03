@@ -32,3 +32,15 @@ preco_minimo_usd = 1.0
 
 [alertas]
 rearme = true
+
+[fontes]                  # ordem de preferência para o preço principal da variante
+preferencia = ["liga", "tcgplayer", "cardmarket", "yuyutei"]
+validade_dias = 30
+
+[equivalentes]            # sugestões de carta internacional para a japonesa (sempre revisadas)
+raridade_minima = 60
+dias_maximos = 400
+
+[notificacoes]
+por_execucao = 200
+tentativas = 5

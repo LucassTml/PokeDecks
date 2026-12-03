@@ -20,7 +20,7 @@ timeout = 120
 intervalo = 4.0
 robots = true
 [fontes.liga]
-intervalo = 4.0
+intervalo = 4.0           # o robots.txt da Liga pede 360 s: vale sempre o maior dos dois
 intervalo_minimo = 2.0    # a variável de ambiente não consegue ficar abaixo disto
 timeout = 25
 tentativas = 3
@@ -35,9 +35,11 @@ ja = ["S12a"]
 [rodizio]
 fichas_por_execucao = 1500
 fichas_horas = 24
-liga_por_execucao = 100
+liga_por_execucao = 40
+liga_minutos = 240        # tempo máximo de uma execução agendada
 liga_horas = 24
 liga_prioritarias_horas = 6
+japao_por_execucao = 40
 
 [mapeamento]
 minimo_fuzzy = 0.74
@@ -46,3 +48,4 @@ minimo_fuzzy = 0.74
 inicio = 2024-02-08
 passo_dias = 7
 recentes_diarios = 30
+preco_minimo_brl = 6.0    # abaixo disto guarda só os primeiros meses e o último mês
