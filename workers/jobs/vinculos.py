@@ -35,7 +35,7 @@ def equivalentes(conexao, run: Execucao) -> None:
         join cards p on p.language = 'pt' and p.dex = j.dex and p.illustrator = j.illustrator
         join sets ps on ps.id = p.set_id
         where j.language = 'ja' and j.dex <> '{}' and j.illustrator is not null
-          and j.rarity_rank >= %(peso)s and p.rarity_rank >= %(peso)s and j.category is not distinct from p.category
+          and j.rarity_rank >= %(peso)s and p.rarity_rank >= %(peso)s
           and ps.release_date - js.release_date between -45 and %(dias)s""",
         {"peso": minimo["raridade_minima"], "dias": minimo["dias_maximos"]}).fetchall()
     novos = []

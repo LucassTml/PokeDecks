@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import smtplib
 from email.message import EmailMessage
+from urllib.parse import quote
 
 import httpx
 
@@ -53,7 +54,7 @@ def alertas(conexao, run: Execucao) -> None:
             continue
         assunto, texto = mensagem(r)
         if endereco:
-            texto += f"\n{endereco}/carta/{r['card_id']}"
+            texto += f"\n{endereco}/carta/{quote(r['card_id'], safe=':')}"
         with conexao.transaction():
             conexao.execute("update alerts set armed = false, last_fired_at = now() where id = %s", (r["id"],))
             conexao.execute("insert into alert_events (alert_id, user_id, message) values (%s, %s, %s)", (r["id"], r["user_id"], texto))

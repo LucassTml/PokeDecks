@@ -114,7 +114,7 @@ def montar_ficha(idioma: str, bruto: dict) -> FichaCarta:
     carta = f"{idioma}:{bruto['id']}"
     variantes, precos = variantes_e_precos(bruto, carta)
     return FichaCarta(id=carta, tcg_id=bruto["id"], nome=bruto["name"], numero=bruto["localId"], raridade=raridade,
-                      categoria=bruto.get("category"), ilustrador=bruto.get("illustrator"),
+                      categoria=bruto.get("category"), ilustrador=(bruto.get("illustrator") or "").strip() or None,
                       imagem=f"{bruto['image']}" if bruto.get("image") else None, tipos=bruto.get("types") or [],
                       dex=list(dict.fromkeys(int(n) for n in bruto.get("dexId") or [])), variantes=variantes, precos=precos)
 
