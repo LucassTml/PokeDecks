@@ -1,11 +1,11 @@
-"""O layout da Liga só foi testado com fixtures sintéticas: a fonte bloqueia o coletor."""
+"""`reais/` traz recortes de páginas reais; o resto é fixture sintética dos formatos de reserva."""
 from decimal import Decimal
 
 import httpx
 import pytest
 
-from workers.adapters.liga import (BASE, Candidato, Identidade, LayoutDesconhecido, Liga, corresponder, ler_candidatos, ler_pagina,
-                                   url_busca, url_carta, variavel_js)
+from workers.adapters.liga import (BASE, Candidato, Identidade, LayoutDesconhecido, Liga, corresponder, confere, ler_candidatos,
+                                   ler_pagina, url_busca, url_carta, variavel_js)
 
 from .conftest import AGORA, FIXTURES
 
@@ -35,26 +35,38 @@ def test_so_aprova_sozinho_o_par_identico_e_unico():
 
 
 def test_precos_rotulados_e_agregados_sem_inventar_campos():
-    rotulos = ler_pagina((PASTA / "labels.html").read_bytes(), AGORA)
+    [rotulos] = ler_pagina((PASTA / "labels.html").read_bytes(), AGORA).ofertas
     assert (rotulos.minimo, rotulos.medio, rotulos.maximo) == (Decimal("950.00"), Decimal("1100.30"), Decimal("1300.90"))
-    assert rotulos.ofertas is None and rotulos.vendedores is None and rotulos.vendas == []
+    assert rotulos.ofertas is None and rotulos.vendedores is None and rotulos.condicao == "unspecified"
     corpo = (PASTA / "aggregate.html").read_bytes()
-    agregado = ler_pagina(corpo, AGORA)
+    [agregado] = ler_pagina(corpo, AGORA).ofertas
     assert (agregado.minimo, agregado.maximo, agregado.ofertas, agregado.medio) == (Decimal("19.99"), Decimal("31.50"), 3, None)
     for invalido in (corpo.replace(b"BRL", b"USD"), corpo.replace(b"19.99", b"299.00"), b"<h1>Ops</h1>"):
         with pytest.raises(LayoutDesconhecido):
             ler_pagina(invalido, AGORA)
 
 
-def test_ofertas_historico_e_vendas():
-    pagina = ler_pagina((PASTA / "completa.html").read_bytes(), AGORA)
-    assert (pagina.ofertas, pagina.vendedores, pagina.maior_vendedor) == (3, 2, pytest.approx(2 / 3))
-    assert (pagina.minimo, pagina.maximo) == (Decimal("100.00"), Decimal("150.50"))
-    # Data futura e linha com mínimo acima da média são descartadas.
-    assert [p.medio for p in pagina.historico] == [Decimal("95.00")]
-    assert [(v.preco, v.condicao, v.id_externo) for v in pagina.vendas] == [(Decimal("99.90"), "NM", "v1")]
-    atual, antiga = pagina.leituras("pt:x|holo")
-    assert atual.origem == "leitura" and antiga.origem == "historico_fonte" and atual.tipo == "pedido"
+def test_pagina_real_separa_estado_e_idioma():
+    corpo = (PASTA / "reais" / "charizard-ex-199.html").read_bytes()
+    pagina = ler_pagina(corpo, AGORA)
+    assert (pagina.nome, pagina.codigo, pagina.numero) == ("Charizard ex", "MEW", "199")
+    ofertas = {o.condicao: o for o in pagina.ofertas}
+    nm = ofertas["NM"]
+    assert (nm.minimo, nm.medio, nm.maximo, nm.ofertas, nm.vendedores) == (Decimal("2649.00"), Decimal("3256.43"), Decimal("5000.00"), 13, 11)
+    assert ofertas["NM·EN"].ofertas == 7 and ofertas["D"].minimo == Decimal("1350.00")
+    assert {l.condicao for l in pagina.leituras("pt:x|holo")} == set(ofertas) and all(l.tipo == "pedido" for l in pagina.leituras("x"))
+    # A mesma página não tem anúncio japonês nem de acabamento reverso: lista vazia, sem erro e sem preço inventado.
+    assert ler_pagina(corpo, AGORA, idioma="ja").ofertas == []
+    assert ler_pagina(corpo, AGORA, acabamento="reverse", unica=False).ofertas == []
+
+
+def test_so_confere_a_pagina_da_mesma_carta():
+    pagina = ler_pagina((PASTA / "reais" / "charizard-ex-199.html").read_bytes(), AGORA)
+    assert confere(pagina, ["Charizard ex", None], "MEW", "199")
+    assert not confere(pagina, ["Charizard ex"], "OBF", "199")
+    assert not confere(pagina, ["Charizard ex"], "MEW", "183")
+    assert not confere(pagina, ["Blastoise ex"], "MEW", "199")
+    assert not confere(pagina, ["Charizard ex"], None, "199")
 
 
 def test_variavel_js_le_json_sem_executar_codigo():

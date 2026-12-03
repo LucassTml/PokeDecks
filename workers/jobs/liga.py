@@ -3,30 +3,31 @@ from __future__ import annotations
 
 import hashlib
 import time
+from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from psycopg.types.json import Json
 
-from ..adapters.liga import BASE, Identidade, LayoutDesconhecido, Liga, PaginaLiga, corresponder, ler_pagina, url_segura
+from ..adapters.liga import (BASE, Candidato, Identidade, LayoutDesconhecido, Liga, PaginaLiga, confere, corresponder, ler_pagina,
+                             url_carta, url_segura)
 from ..banco import Cambio, Execucao, RitmoBanco, execucao, gravar_precos, reais
 from ..config import carregar
+from ..modelos import Venda
 from ..rede import Arquivo, Cliente, FonteBloqueada, FonteIndisponivel
 
 CARTA = """
-    select v.id as variant_id, v.finish, c.name, c.number, c.language, s.tcg_id as set_code, s.liga_code,
-           m.status, m.url
-    from card_variants v join cards c on c.id = v.card_id join sets s on s.id = c.set_id
+    select v.id as variant_id, v.finish, c.id as card_id, c.name, c.name_en, c.number, c.language, s.tcg_id as set_code, s.official,
+           s.liga_code, m.status, m.url
+    from card_variants alvo join card_variants v on v.card_id = alvo.card_id
+    join cards c on c.id = v.card_id join sets s on s.id = c.set_id
     left join source_mappings m on m.variant_id = v.id and m.source = 'liga'
-    where v.id = %s"""
+    where alvo.id = %s order by (v.id = alvo.id) desc, v.id"""
 
 
-def gravar_pagina(conexao, variante: str, pagina: PaginaLiga) -> dict:
-    """Grava preços, histórico e vendas. O hash da venda impede contar a mesma venda duas vezes."""
-    cambio = Cambio(conexao)
-    novos = gravar_precos(conexao, pagina.leituras(variante), cambio)
-    vendas, repetidas = [], {}
-    for v in pagina.vendas:
+def gravar_vendas(conexao, variante: str, vendas: list[Venda]) -> int:
+    """O hash da venda impede contar a mesma venda duas vezes."""
+    cambio, linhas, repetidas = Cambio(conexao), [], {}
+    for v in vendas:
         taxa = cambio.em(v.moeda, v.quando.date())
         if not taxa:
             continue
@@ -34,41 +35,72 @@ def gravar_pagina(conexao, variante: str, pagina: PaginaLiga) -> dict:
         # Vendas idênticas no mesmo dia são legítimas: a ordem dentro da página as diferencia.
         repetidas[base] = repetidas.get(base, 0) + 1
         chave = hashlib.sha256(f"liga|{variante}|{base}|{repetidas[base]}".encode()).hexdigest()[:40]
-        vendas.append((chave, variante, "liga", v.quando, v.moeda, v.preco, reais(v.preco, taxa[1]), v.quantidade, v.condicao))
+        linhas.append((chave, variante, "liga", v.quando, v.moeda, v.preco, reais(v.preco, taxa[1]), v.quantidade, v.condicao))
     with conexao.transaction(), conexao.cursor() as cur:
         cur.executemany("""insert into sales (id, variant_id, source, sold_at, currency, price, brl, quantity, condition)
-                           values (%s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing""", vendas)
-    return {"precos": novos, "vendas": len(vendas)}
+                           values (%s, %s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing""", linhas)
+    return len(linhas)
+
+
+def ler_variantes(html: bytes, quando, linhas: list[dict]) -> dict[str, PaginaLiga]:
+    """Uma página traz todos os acabamentos da carta: cada variante recebe só os anúncios dela."""
+    return {r["variant_id"]: ler_pagina(html, quando, idioma=r["language"], acabamento=r["finish"], unica=len(linhas) == 1) for r in linhas}
+
+
+def vincular(conexao, variante: str, status: str, confianca: float, url: str | None, motivo: str, candidatos: list[Candidato] = ()) -> None:
+    conexao.execute("""
+        insert into source_mappings (variant_id, source, status, confidence, url, reason, candidates, checked_at)
+        values (%s, 'liga', %s, %s, %s, %s, %s, now())
+        on conflict (variant_id, source) do update set status = excluded.status, confidence = excluded.confidence,
+          url = coalesce(excluded.url, source_mappings.url), reason = excluded.reason, candidates = excluded.candidates, checked_at = now()
+        where source_mappings.status = 'pending'""",
+        (variante, status, confianca, url, motivo, Json([
+            {"url": c.url, "nome": c.identidade.nome, "numero": c.identidade.numero, "colecao": c.identidade.colecao}
+            for c in list(candidatos)[:20] if url_segura(c.url)])))
 
 
 def processar(conexao, fonte: Liga, variante: str) -> tuple[str, dict]:
-    """Mapeia (se preciso) e coleta uma variante. Devolve a situação e as contagens."""
-    linha = conexao.execute(CARTA, (variante,)).fetchone()
-    url = linha["url"]
-    if linha["status"] not in ("approved", "automatic"):
-        identidade = Identidade(linha["name"], linha["liga_code"] or linha["set_code"], linha["number"], linha["language"], linha["finish"])
-        candidatos = fonte.buscar_candidatos(linha["name"])
-        achado = corresponder(identidade, candidatos)
-        url = achado.candidato.url if achado.candidato else url
-        conexao.execute("""
-            insert into source_mappings (variant_id, source, status, confidence, url, reason, candidates, checked_at)
-            values (%s, 'liga', %s, %s, %s, %s, %s, now())
-            on conflict (variant_id, source) do update set status = excluded.status, confidence = excluded.confidence,
-              url = coalesce(excluded.url, source_mappings.url), reason = excluded.reason, candidates = excluded.candidates, checked_at = now()
-            where source_mappings.status = 'pending'""",
-            (variante, achado.status, achado.confianca, url, achado.motivo, Json([
-                {"url": c.url, "nome": c.identidade.nome, "numero": c.identidade.numero, "colecao": c.identidade.colecao}
-                for c in candidatos[:20] if url_segura(c.url)])))
-        if achado.status == "pending":
-            return "pending_match", {}
+    """Mapeia (se preciso) e coleta a carta da variante. Devolve a situação e as contagens."""
+    linhas = conexao.execute(CARTA, (variante,)).fetchall()
+    carta = linhas[0]
+    nomes = [carta["name_en"], carta["name"]]
+    confirmado = next((r["url"] for r in linhas if r["status"] in ("approved", "automatic") and r["url"]), None)
+    if confirmado:
+        url = confirmado
+        if not url_segura(url):
+            raise ValueError("O link aprovado não é da Liga Pokémon.")
+    elif carta["liga_code"]:
+        url = url_carta(nomes[0] or nomes[1], carta["number"], carta["official"], carta["liga_code"])
+    else:
+        candidatos = fonte.buscar_candidatos(nomes[0] or nomes[1])
+        achado = corresponder(Identidade(nomes[0] or nomes[1], "", carta["number"]), candidatos)
+        for r in linhas:
+            vincular(conexao, r["variant_id"], "pending", achado.confianca, achado.candidato and achado.candidato.url, achado.motivo, candidatos)
+        return "pending_match", {}
+    resposta = fonte.cliente.get(url)
     try:
-        pagina = fonte.buscar_pagina(url)
-    except LayoutDesconhecido:
+        paginas = ler_variantes(resposta.corpo, resposta.quando, linhas)
+    except LayoutDesconhecido as erro:
+        if not confirmado:
+            vincular(conexao, variante, "pending", 0, url, f"A página não pôde ser lida: {erro}")
+            return "pending_match", {}
         conexao.execute("update source_mappings set checked_at = now() where variant_id = %s and source = 'liga'", (variante,))
         return "no_price", {}
-    contagens = gravar_pagina(conexao, variante, pagina)
-    conexao.execute("update source_mappings set checked_at = now() where variant_id = %s and source = 'liga'", (variante,))
-    return "done", contagens
+    aprovado_no_admin = any(r["status"] == "approved" for r in linhas)
+    if not aprovado_no_admin and not confere(paginas[carta["variant_id"]], nomes, carta["liga_code"], carta["number"]):
+        for r in linhas:
+            conexao.execute("update source_mappings set status = 'pending' where variant_id = %s and source = 'liga' and status = 'automatic'",
+                            (r["variant_id"],))
+            vincular(conexao, r["variant_id"], "pending", 0.3, url, "A página aberta não tem o mesmo nome, coleção e número.")
+        return "pending_match", {}
+    precos = []
+    for r in linhas:
+        vincular(conexao, r["variant_id"], "automatic", 1, url, "Página conferida: nome, coleção e número iguais.")
+        conexao.execute("update source_mappings set checked_at = now(), url = coalesce(url, %s) where variant_id = %s and source = 'liga'",
+                        (url, r["variant_id"]))
+        precos += paginas[r["variant_id"]].leituras(r["variant_id"])
+    gravados = gravar_precos(conexao, precos, Cambio(conexao))
+    return ("done" if precos else "no_price"), {"precos": gravados}
 
 
 def abrir_fonte(conexao) -> Liga:
@@ -173,9 +205,10 @@ def metricas_da_variante(conexao) -> None:
 
 def liga_importar(conexao, run: Execucao, *, variante: str, arquivo: Path) -> None:
     """Processa uma página salva por você no navegador (Ctrl+S) com o mesmo parser do coletor."""
-    from datetime import datetime, timezone
     quando = datetime.fromtimestamp(arquivo.stat().st_mtime, timezone.utc)
-    run.contagens = gravar_pagina(conexao, variante, ler_pagina(arquivo.read_bytes(), quando))
+    linhas = conexao.execute(CARTA, (variante,)).fetchall()
+    for v, pagina in ler_variantes(arquivo.read_bytes(), quando, linhas).items():
+        run.somar("precos", gravar_precos(conexao, pagina.leituras(v), Cambio(conexao)))
 
 
 def liga_reprocessar(conexao, run: Execucao, *, dia: str) -> None:
@@ -183,27 +216,28 @@ def liga_reprocessar(conexao, run: Execucao, *, dia: str) -> None:
     vinculos = {r["url"]: r["variant_id"] for r in conexao.execute(
         "select url, variant_id from source_mappings where source = 'liga' and status in ('approved', 'automatic') and url is not null")}
     for url, resposta in Arquivo().ler("liga", dia):
-        if resposta.status != 200 or url not in vinculos or not urlsplit(url).query:
+        if resposta.status != 200 or url not in vinculos:
             continue
+        linhas = conexao.execute(CARTA, (vinculos[url],)).fetchall()
         try:
-            for chave, valor in gravar_pagina(conexao, vinculos[url], ler_pagina(resposta.corpo, resposta.quando)).items():
-                run.somar(chave, valor)
+            for v, pagina in ler_variantes(resposta.corpo, resposta.quando, linhas).items():
+                run.somar("precos", gravar_precos(conexao, pagina.leituras(v), Cambio(conexao)))
         except LayoutDesconhecido:
             run.somar("sem_preco")
 
 
 def liga_links(conexao, run: Execucao, *, colecao: str) -> None:
-    """Gera links sugeridos da coleção a partir de sets.liga_code. Ficam pendentes até a revisão no admin."""
-    from ..adapters.liga import url_carta
-    dados = conexao.execute("""select v.id, c.name, c.number, s.official, s.liga_code from card_variants v join cards c on c.id = v.card_id
-                               join sets s on s.id = c.set_id where s.id = %s and s.liga_code is not null""", (colecao,)).fetchall()
+    """Gera os links da coleção a partir de sets.liga_code. Ficam pendentes até a página ser conferida ou aprovada."""
+    dados = conexao.execute("""select v.id, c.name, c.name_en, c.number, s.official, s.liga_code from card_variants v
+                               join cards c on c.id = v.card_id join sets s on s.id = c.set_id
+                               where s.id = %s and s.liga_code is not null""", (colecao,)).fetchall()
     if not dados:
         raise ValueError("Informe antes o código da coleção na Liga (sets.liga_code) pelo admin.")
-    for d in dados:
-        conexao.execute("""
-            insert into source_mappings (variant_id, source, url, confidence, reason, candidates) values (%s, 'liga', %s, 0.5, %s, %s)
+    with conexao.transaction(), conexao.cursor() as cur:
+        cur.executemany("""
+            insert into source_mappings (variant_id, source, url, confidence, reason) values (%s, 'liga', %s, 0.5, %s)
             on conflict (variant_id, source) do update set url = excluded.url, confidence = 0.5, reason = excluded.reason
             where source_mappings.status = 'pending'""",
-            (d["id"], url_carta(d["name"], d["number"], d["official"], d["liga_code"]),
-             "Link montado pelo código da coleção. Abra uma amostra antes de aprovar.", Json([])))
+            [(d["id"], url_carta(d["name_en"] or d["name"], d["number"], d["official"], d["liga_code"]),
+              "Link montado pelo código da coleção; falta conferir a página.") for d in dados])
     run.contagens["sugeridos"] = len(dados)

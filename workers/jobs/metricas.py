@@ -67,7 +67,7 @@ def _metricas_do_lote(conexao, run: Execucao, lote: list[str], agora: datetime, 
         order by variant_id, source, captured_at desc""", (lote,)).fetchall(), "variant_id")
     leituras = {(r["variant_id"], r["source"]): r["n"] for r in conexao.execute("""
         select variant_id, source, count(distinct captured_at::date) as n from price_snapshots where variant_id = any (%s)
-        group by 1, 2""", (lote,)).fetchall()}
+          and condition in ('unspecified', 'NM') group by 1, 2""", (lote,)).fetchall()}
     vendas = _agrupar(conexao.execute("""
         select variant_id, sold_at, brl, quantity from sales where variant_id = any (%s) and sold_at > now() - interval '90 days'""",
         (lote,)).fetchall(), "variant_id")

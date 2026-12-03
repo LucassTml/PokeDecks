@@ -1,39 +1,49 @@
-# Layout da página de carta. NÃO VALIDADO contra uma página real: a Liga bloqueia o coletor.
-# Ao obter uma página, salve-a em workers/tests/fixtures/liga/reais/ e ajuste só este arquivo.
-[rotulos]                 # preço já rotulado na página
-menor = "precos-menor"
-medio = "precos-medio"
-maior = "precos-maior"
+# Layout da página de carta da Liga, conferido numa página real em 03/12/2026 (fixtures/liga/reais).
+# Se o site mudar, ajuste só este arquivo e rode `python -m workers liga-reprocessar --dia AAAA-MM-DD`.
+[edicoes]                 # impressões da carta na página
+variavel = "cards_editions"
+codigo = "code"
+numero = "num"
+edicao = "id"
 
-# Dados embutidos em <script>: "variavel = <JSON>". Os campos dizem onde está cada informação.
-[[ofertas]]
+[ofertas]                 # anúncios de loja
 variavel = "cards_stock"
 preco = "precoFinal"
 vendedor = "lj_id"
-quantidade = "quant"
 condicao = "qualid"
 idioma = "idioma"
 acabamento = "extras"
+edicao = "idEdicao"
+numero = "num"
+tipo = "sellType"
+tipo_loja = 1             # 2 é leilão: lance não é preço
+graduada = "is_graded"
 
-[[historico_precos]]
-variavel = "price_history"
-data = "data"
-menor = "menor"
-medio = "medio"
-maior = "maior"
-
-[[vendas]]
-variavel = "sales_history"
-id = "id"
-data = "data"
-preco = "preco"
-quantidade = "quantidade"
-condicao = "condicao"
-
-[condicoes]               # código da fonte -> condição do PokeDecks
-"1" = "M"
+[condicoes]               # M e NM contam juntas: "NM ou melhor"
+"1" = "NM"
 "2" = "NM"
 "3" = "SP"
 "4" = "MP"
 "5" = "HP"
 "6" = "D"
+
+[idiomas]
+"8" = "pt"
+"11" = "pt"
+"2" = "en"
+"6" = "ja"
+
+[acabamentos]             # código da Liga -> acabamentos do catálogo
+"0" = ["normal"]
+"2" = ["holo"]
+"3" = ["reverse"]
+"5" = ["firstedition", "1st edition holo"]
+"7" = ["wpromo"]
+
+[especiais]               # assinada, alterada, erro de impressão, gigante: não servem de preço da carta comum
+codigos = ["11", "17", "37", "29"]
+
+[rotulos]                 # reserva: preço já rotulado na página
+menor = "precos-menor"
+medio = "precos-medio"
+maior = "precos-maior"

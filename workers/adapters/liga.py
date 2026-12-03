@@ -8,7 +8,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
 from typing import Any, Iterable, Literal
@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from ..config import carregar
-from ..modelos import LeituraPreco, Modelo, Venda
+from ..modelos import LeituraPreco, Modelo
 from ..rede import Cliente
 
 BASE = "https://www.ligapokemon.com.br/"
@@ -50,30 +50,28 @@ class Correspondencia:
     motivo: str
 
 
-class PontoHistorico(Modelo):
-    dia: datetime
-    minimo: Decimal | None
-    medio: Decimal | None
-    maximo: Decimal | None
-
-
-class PaginaLiga(Modelo):
-    quando: datetime
+class Oferta(Modelo):
+    """Anúncios de um estado de conservação, num idioma."""
+    condicao: str
     minimo: Decimal | None
     medio: Decimal | None
     maximo: Decimal | None
     ofertas: int | None
     vendedores: int | None
     maior_vendedor: float | None
-    historico: list[PontoHistorico]
-    vendas: list[Venda]
+
+
+class PaginaLiga(Modelo):
+    quando: datetime
+    nome: str
+    codigo: str
+    numero: str
+    ofertas: list[Oferta]
 
     def leituras(self, variante: str) -> list[LeituraPreco]:
-        atual = LeituraPreco(fonte="liga", variante=variante, quando=self.quando, moeda="BRL", minimo=self.minimo, medio=self.medio,
-                             maximo=self.maximo, ofertas=self.ofertas, vendedores=self.vendedores, maior_vendedor=self.maior_vendedor)
-        antigas = [LeituraPreco(fonte="liga", variante=variante, quando=p.dia, moeda="BRL", minimo=p.minimo, medio=p.medio,
-                                maximo=p.maximo, origem="historico_fonte") for p in self.historico]
-        return [atual, *antigas]
+        return [LeituraPreco(fonte="liga", variante=variante, quando=self.quando, moeda="BRL", minimo=o.minimo, medio=o.medio,
+                             maximo=o.maximo, ofertas=o.ofertas, vendedores=o.vendedores, maior_vendedor=o.maior_vendedor,
+                             condicao=o.condicao) for o in self.ofertas]
 
 
 def url_busca(nome: str) -> str:
@@ -167,22 +165,6 @@ def _reais(texto: str) -> Decimal | None:
     return _decimal(achado[1].replace(".", "") + "." + achado[2]) if achado else None
 
 
-def _valor(dado: Any) -> Decimal | None:
-    if isinstance(dado, str) and "," in dado:
-        return _reais(dado if "R$" in dado else "R$ " + dado)
-    return _decimal(dado)
-
-
-def _data(dado: Any) -> datetime | None:
-    texto = str(dado or "").strip()
-    for formato in ("%d/%m/%Y", "%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d", "%Y-%m-%d %H:%M:%S"):
-        try:
-            return datetime.strptime(texto, formato).replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-    return None
-
-
 def _inteiro(dado: Any) -> int | None:
     texto = str(dado if dado is not None else "").strip()
     return int(texto) if texto.isascii() and texto.isdigit() else None
@@ -201,14 +183,6 @@ def variavel_js(html: str, nome: str) -> Any | None:
         return json.loads(dado) if isinstance(dado, str) else dado
     except (json.JSONDecodeError, IndexError):
         return None
-
-
-def _lista(html: str, regras: list[dict]) -> Iterable[tuple[dict, dict]]:
-    for regra in regras:
-        dado = variavel_js(html, regra["variavel"])
-        for item in (dado.values() if isinstance(dado, dict) else dado or []):
-            if isinstance(item, dict):
-                yield regra, item
 
 
 def _produtos(documento: object) -> Iterable[dict]:
@@ -248,44 +222,78 @@ def _json_ld(sopa: BeautifulSoup) -> tuple[Decimal | None, Decimal | None, int |
     return preco, None, 1 if preco else None
 
 
-def ler_pagina(html: bytes, quando: datetime) -> PaginaLiga:
+def _resumir(condicao: str, anuncios: list[tuple[Decimal, str]]) -> Oferta:
+    precos, por_vendedor = [p for p, _ in anuncios], {}
+    for _, vendedor in anuncios:
+        por_vendedor[vendedor] = por_vendedor.get(vendedor, 0) + 1
+    media = (sum(precos, Decimal(0)) / len(precos)).quantize(Decimal(".01"))
+    return Oferta(condicao=condicao, minimo=min(precos), medio=media, maximo=max(precos), ofertas=len(precos),
+                  vendedores=len(por_vendedor), maior_vendedor=max(por_vendedor.values()) / len(precos))
+
+
+def _ofertas(texto: str, edicao: dict, idioma: str, acabamento: str, unica: bool) -> list[Oferta] | None:
+    """Anúncios da impressão certa, por estado. None se a página não traz a lista de anúncios."""
+    cfg = carregar("liga")
+    campo = cfg["ofertas"]
+    lista = variavel_js(texto, campo["variavel"])
+    if not isinstance(lista, list):
+        return None
+    grupos: dict[str, list[tuple[Decimal, str]]] = {}
+    for item in lista:
+        if not isinstance(item, dict) or item.get(campo["tipo"]) != campo["tipo_loja"] or item.get(campo["graduada"]):
+            continue
+        if str(item.get(campo["edicao"])) != str(edicao[cfg["edicoes"]["edicao"]]) or \
+                _numero(str(item.get(campo["numero"]))) != _numero(str(edicao[cfg["edicoes"]["numero"]])):
+            continue
+        extra = str(item.get(campo["acabamento"]))
+        # Com um só acabamento no catálogo, todo anúncio comum é dele; com vários, o código precisa bater.
+        if extra in cfg["especiais"]["codigos"] or (not unica and acabamento not in cfg["acabamentos"].get(extra, [])):
+            continue
+        preco, condicao = _decimal(item.get(campo["preco"])), cfg["condicoes"].get(str(item.get(campo["condicao"])))
+        lingua, vendedor = cfg["idiomas"].get(str(item.get(campo["idioma"]))), item.get(campo["vendedor"])
+        if not (preco and condicao and lingua and vendedor):
+            continue
+        if lingua == idioma:
+            grupos.setdefault(condicao, []).append((preco, str(vendedor)))
+        elif idioma == "pt" and lingua == "en":
+            grupos.setdefault(f"{condicao}·EN", []).append((preco, str(vendedor)))
+    return [_resumir(condicao, anuncios) for condicao, anuncios in sorted(grupos.items())]
+
+
+def ler_pagina(html: bytes, quando: datetime, *, idioma: str = "pt", acabamento: str = "holo", unica: bool = True) -> PaginaLiga:
     cfg, texto = carregar("liga"), html.decode("utf-8", errors="replace")
     sopa = BeautifulSoup(html, "html.parser")
+    titulo = (sopa.title.get_text(" ", strip=True) if sopa.title else "").split("|")[0].strip()
+    achado = re.fullmatch(r"(.+?)\s*\(([A-Za-z0-9-]+)(?:/[A-Za-z0-9-]+)?\)", titulo)
+    nome, numero = (achado.group(1), achado.group(2)) if achado else (titulo, "")
+    edicoes, parametros = variavel_js(texto, cfg["edicoes"]["variavel"]), variavel_js(texto, "param")
+    if isinstance(edicoes, list) and edicoes:
+        carta = (parametros or {}).get("card", {}) if isinstance(parametros, dict) else {}
+        edicao = next((e for e in edicoes if str(e.get(cfg["edicoes"]["edicao"])) == str(carta.get("edition"))
+                       and _numero(str(e.get(cfg["edicoes"]["numero"]))) == _numero(str(carta.get("num")))), None)
+        if not edicao:
+            raise LayoutDesconhecido("A página não diz qual impressão está aberta.")
+        ofertas = _ofertas(texto, edicao, idioma, acabamento, unica)
+        if ofertas is not None:
+            # Página lida por inteiro e sem anúncio do idioma/acabamento: lista vazia é um resultado válido.
+            return PaginaLiga(quando=quando, nome=nome, codigo=str(edicao[cfg["edicoes"]["codigo"]]),
+                              numero=str(edicao[cfg["edicoes"]["numero"]]), ofertas=ofertas)
     menor, medio, maior = _rotulados(sopa)
-
-    anuncios = [(_valor(item.get(r["preco"])), str(item.get(r["vendedor"], "")), _inteiro(item.get(r["quantidade"])) or 1)
-                for r, item in _lista(texto, cfg["ofertas"])]
-    anuncios = [a for a in anuncios if a[0]]
-    ofertas = vendedores = maior_vendedor = None
-    if anuncios:
-        ofertas = len(anuncios)
-        por_vendedor: dict[str, int] = {}
-        for _, vendedor, _ in anuncios:
-            por_vendedor[vendedor] = por_vendedor.get(vendedor, 0) + 1
-        if "" not in por_vendedor:
-            vendedores, maior_vendedor = len(por_vendedor), max(por_vendedor.values()) / ofertas
-        menor = menor or min(a[0] for a in anuncios)
-        maior = maior or max(a[0] for a in anuncios)
+    quantidade = None
     if not any((menor, medio, maior)):
-        menor, maior, ofertas = _json_ld(sopa)
+        menor, maior, quantidade = _json_ld(sopa)
     presentes = [p for p in (menor, medio, maior) if p is not None]
-    if not presentes or presentes != sorted(presentes) or ofertas == 0:
+    if not presentes or presentes != sorted(presentes) or quantidade == 0:
         raise LayoutDesconhecido("Sem preço de anúncio em reais identificável para este produto.")
+    # Reserva: a página só traz preços gerais, sem separar estado e idioma.
+    geral = Oferta(condicao="unspecified", minimo=menor, medio=medio, maximo=maior, ofertas=quantidade, vendedores=None, maior_vendedor=None)
+    return PaginaLiga(quando=quando, nome=nome, codigo="", numero=numero, ofertas=[geral])
 
-    historico, vendas = [], []
-    for r, item in _lista(texto, cfg["historico_precos"]):
-        dia, valores = _data(item.get(r["data"])), [_valor(item.get(r[c])) for c in ("menor", "medio", "maior")]
-        existentes = [v for v in valores if v]
-        if dia and dia <= quando and existentes and existentes == sorted(existentes):
-            historico.append(PontoHistorico(dia=dia, minimo=valores[0], medio=valores[1], maximo=valores[2]))
-    for r, item in _lista(texto, cfg["vendas"]):
-        dia, preco = _data(item.get(r["data"])), _valor(item.get(r["preco"]))
-        if dia and preco and dia <= quando:
-            vendas.append(Venda(quando=dia, preco=preco, quantidade=_inteiro(item.get(r["quantidade"])) or 1,
-                                condicao=cfg["condicoes"].get(str(item.get(r["condicao"])), None),
-                                id_externo=str(item[r["id"]]) if item.get(r["id"]) else None))
-    return PaginaLiga(quando=quando, minimo=menor, medio=medio, maximo=maior, ofertas=ofertas, vendedores=vendedores,
-                      maior_vendedor=maior_vendedor, historico=historico, vendas=vendas)
+
+def confere(pagina: PaginaLiga, nomes: Iterable[str | None], codigo: str | None, numero: str) -> bool:
+    """A página aberta é mesmo a da carta: coleção, número e nome (PT ou EN) iguais."""
+    return bool(codigo) and normalizar(pagina.codigo) == normalizar(codigo or "") and _numero(pagina.numero) == _numero(numero) \
+        and normalizar(pagina.nome) in {normalizar(n) for n in nomes if n}
 
 
 class Liga:
@@ -300,11 +308,11 @@ class Liga:
     def buscar_candidatos(self, nome: str) -> list[Candidato]:
         return ler_candidatos(self.cliente.get(url_busca(nome)).corpo)
 
-    def buscar_pagina(self, url: str) -> PaginaLiga:
+    def buscar_pagina(self, url: str, **carta) -> PaginaLiga:
         if not url_segura(url) or parse_qs(urlsplit(url).query).get("view") != ["cards/card"]:
             raise ValueError("O preço requer uma página de carta da Liga Pokémon.")
         resposta = self.cliente.get(url)
-        return ler_pagina(resposta.corpo, resposta.quando)
+        return ler_pagina(resposta.corpo, resposta.quando, **carta)
 
     def buscar_precos(self, alvo: str) -> list[LeituraPreco]:
         return self.buscar_pagina(alvo).leituras(alvo)
