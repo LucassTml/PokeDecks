@@ -30,7 +30,11 @@
     "enable_anonymous_sign_ins": false,
     "minimum_password_length": 8,
     "rate_limit": { "email_sent": 200, "sign_in_sign_ups": 200, "token_verifications": 200, "token_refresh": 300 },
-    "email": { "enabled": true, "double_confirm_changes": true, "enable_confirmations": false, "max_frequency": "1s", "otp_length": 6, "otp_expiry": 3600 },
+    "email": { "enabled": true, "double_confirm_changes": true, "enable_confirmations": false, "max_frequency": "1s", "otp_length": 6, "otp_expiry": 3600,
+      "template": {
+        "magic_link": { "subject": "Seu código do PokeDecks", "content_path": "./supabase/templates/codigo.html" },
+        "confirmation": { "subject": "Confirme seu e-mail no PokeDecks", "content_path": "./supabase/templates/confirmacao.html" }
+      } },
     "external": {
       "google": {
         // Ligue aqui (e preencha o .env) quando tiver a credencial do Google.

@@ -38,6 +38,8 @@ class Execucao:
 @contextmanager
 def execucao(conexao, job: str) -> Iterator[Execucao]:
     """Registra início, fim, contagens e erro em job_runs, inclusive quando o job quebra."""
+    conexao.execute("""update job_runs set status = 'failed', ended_at = now(), error = 'Interrompida: o processo foi encerrado.'
+                       where job = %s and status = 'running' and started_at < now() - interval '1 day'""", (job,))
     numero = conexao.execute("insert into job_runs (job) values (%s) returning id", (job,)).fetchone()["id"]
     item = Execucao()
     try:

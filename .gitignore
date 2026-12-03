@@ -19,3 +19,5 @@ playwright-report/
 worker-state/
 
 apps/web/public/ocr/
+# Gerados pelo Next
+apps/web/AGENTS.md

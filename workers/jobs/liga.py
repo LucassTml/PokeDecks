@@ -251,6 +251,8 @@ def fila(conexao, *, uma_vez: bool = False, pausa: float = 2.0) -> None:
         raise SystemExit("Já existe um processo atendendo a fila da Liga.")
     # Pedidos interrompidos por um worker que caiu voltam para a fila.
     conexao.execute("update collection_requests set status = 'queued' where status = 'running'")
+    conexao.execute("""update job_runs set status = 'failed', ended_at = now(), error = 'Interrompida: o processo foi encerrado.'
+                       where status = 'running' and job in ('liga_sob_demanda', 'liga_colecao')""")
     fonte = abrir_fonte(conexao)
     while True:
         situacao = rodizio(conexao, fonte)

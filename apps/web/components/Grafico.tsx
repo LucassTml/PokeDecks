@@ -143,7 +143,7 @@ export function Grafico({ series, volume, altura = 280, formato = brl, formatoEi
             ))}</tbody>
           </table>
         </div>
-      ) : <div ref={caixa} role="img" aria-label={`${rotulo}. Use "Ver tabela" para os valores.`} style={{ height: altura }} />}
+      ) : <div ref={caixa} role="group" aria-label={`${rotulo}. Use "Ver tabela" para os valores.`} style={{ height: altura }} />}
     </figure>
   );
 }

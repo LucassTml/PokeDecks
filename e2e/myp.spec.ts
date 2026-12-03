@@ -7,7 +7,7 @@ const cases = [
 ] as const;
 
 async function visitCard(page: Page, catalog: string) {
-  await page.goto(`/carta/?id=${encodeURIComponent(catalog)}`);
+  await page.goto(`/carta/${encodeURIComponent(catalog)}`);
   return page.getByRole("button", { name: "Consultar preço no MYP Cards" });
 }
 
@@ -47,7 +47,7 @@ test("conserva o link do produto quando o carregamento do script falha", async (
   const open = await visitCard(page, cases[0].catalog);
   await open.click();
   const frame = page.frameLocator('iframe[title="Consulta de preço no MYP Cards"]');
-  await expect(frame.getByText("O MYP Cards está indisponível.", { exact: false })).toBeVisible();
+  await expect(frame.getByText("O MYP Cards está indisponível agora.", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: "Abrir no MYP Cards" })).toBeVisible();
   await page.getByRole("button", { name: "Fechar consulta ao MYP Cards" }).click();
   await expect(open).toBeVisible();
