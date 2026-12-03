@@ -1,0 +1,49 @@
+export type Idioma = 'pt' | 'ja';
+export type Nivel = 'Confiável' | 'Atenção' | 'Não confiável';
+
+export interface CartaLista {
+  id: string; tcg_id: string; set_id: string; set_name: string; series: string | null; release_date: string | null; official: number | null;
+  language: Idioma; name: string; name_en: string | null; number: string; number_sort: number; rarity: string | null; rarity_rank: number;
+  category: string | null; types: string[]; illustrator: string | null; image: string | null; dex: number[];
+  variant_id: string | null; finish: string | null; price_brl: number | null; min_brl: number | null; max_brl: number | null;
+  source: string | null; kind: string | null; captured_at: string | null; change_7: number | null; change_30: number | null;
+  sparkline: number[] | null; score: number | null; level: Nivel | null; reasons: string[] | null; partial: boolean | null; fair_brl: number | null;
+}
+export interface Colecao {
+  id: string; tcg_id: string; language: Idioma; name: string; name_en: string | null; series: string | null; series_id: string | null;
+  release_date: string | null; total: number | null; official: number | null; logo: string | null; symbol: string | null;
+  liga_url: string | null; liga_code: string | null; cards: number; priced: number; value_brl: number | null; unreliable_brl: number | null;
+  updated_prices: string | null;
+}
+export interface Mercado {
+  variant_id: string; source: string; kind: string; price_brl: number; min_brl: number | null; max_brl: number | null; captured_at: string;
+  change_7: number | null; change_30: number | null; sparkline: number[]; liga_min_brl: number | null; liga_avg_brl: number | null;
+  international_brl: number | null; japan_brl: number | null; fair_brl: number | null; fair_method: string | null; score: number | null;
+  level: Nivel | null; reasons: string[]; partial: boolean | null; median_30: number | null; sales_30: number | null;
+  liga_nm_min_brl: number | null; liga_nm_at: string | null;
+}
+export interface Variante { id: string; card_id: string; finish: string; is_primary: boolean }
+export interface PrecoAtual {
+  variant_id: string; source: string; kind: string; condition: string; captured_at: string; currency: string; minimum: number | null;
+  average: number | null; maximum: number | null; offers: number | null; sellers: number | null; brl: number; min_brl: number | null;
+  max_brl: number | null; rate: number; rate_day: string | null;
+}
+export interface PontoPreco { variant_id: string; source: string; kind: string; day: string; brl: number; min_brl: number | null; max_brl: number | null }
+export interface PontoVenda { variant_id: string; source: string; day: string; quantity: number; brl: number }
+export interface Venda { id: string; variant_id: string; source: string; sold_at: string; brl: number; quantity: number; condition: string | null }
+export interface SeloDia { variant_id: string; day: string; score: number; level: Nivel; source: string }
+export interface Vinculo { variant_id: string; source: string; external_id: string | null; url: string | null; status: string }
+export interface Oportunidade {
+  opportunity: 'compra' | 'queda_referencia' | 'importacao'; opportunity_source: string; opportunity_brl: number; reference_brl: number;
+  discount: number; reason: string; updated_at: string; id: string; name: string; number: string; language: Idioma; image: string | null;
+  set_name: string; rarity: string | null; variant_id: string; finish: string; level: Nivel; score: number; sparkline: number[];
+  price_brl: number; captured_at: string;
+}
+export interface PontoIndice { key: string; label: string; day: string; value: number; members: number }
+export interface Lancamento { key: string; set_id: string | null; language: Idioma; name: string; release_date: string; total: number | null; origin: string; source_url: string; notes: string | null }
+export interface Transacao {
+  id: string; variant_id: string; kind: 'buy' | 'sell' | 'trade'; quantity: number; unit_brl: number; day: string; condition: string;
+  grader: string; grade: string; store: string; notes: string; created_at: string;
+}
+export interface DiaCarteira { day: string; value: number; cost: number; missing: number; unreliable_value: number }
+export interface Faceta { kind: 'raridade' | 'tipo'; language: Idioma; value: string; rank: number; cards: number }
