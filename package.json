@@ -1,0 +1,34 @@
+{
+  "name": "pokedecks",
+  "private": true,
+  "scripts": {
+    "dev": "next dev apps/web",
+    "build": "next build apps/web --webpack && node scripts/export.mjs",
+    "start": "node scripts/serve.mjs",
+    "typecheck": "tsc -p apps/web --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.577.0",
+    "@supabase/supabase-js": "^2.98.0",
+    "@radix-ui/react-slot": "^1.2.3",
+    "class-variance-authority": "^0.7.1",
+    "recharts": "^3.7.0",
+    "@fontsource-variable/inter": "^5.2.0",
+    "tailwindcss": "^4.2.0",
+    "@tailwindcss/postcss": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0",
+    "@playwright/test": "^1.57.0",
+    "@electric-sql/pglite": "^0.3.14"
+  }
+}

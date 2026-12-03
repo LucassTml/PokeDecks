@@ -1,0 +1,312 @@
+PokeDecks — Plataforma de preços de cartas Pokémon TCG (BR + JP)
+3 de dez. de 2026 · @Lucas
+1. Papel e visão geral
+Como usar: cole este documento inteiro na IA que vai programar (por exemplo, o Claude Code dentro de uma pasta vazia). Para copiar como texto, exporte em Markdown.
+Você é um engenheiro full-stack sênior com experiência em engenharia de dados e web scraping. Vamos construir o PokeDecks, uma plataforma web para colecionadores brasileiros de Pokémon TCG. Ela junta, num só lugar, o catálogo de cartas nacionais (PT-BR) e japonesas, os preços em tempo quase real, a análise desses preços e a carteira de cada usuário.
+O que a plataforma precisa fazer:
+• Catálogo claro: todas as coleções nacionais e japonesas, as cartas de cada uma, a ordem de raridade e o valor atual de cada carta.
+• Preços de várias fontes: Liga Pokémon (fonte principal no Brasil, cartas PT e JP), TCGplayer e Cardmarket (referência internacional) e sites japoneses (referência JP). Tudo convertido para reais. Na página da carta, ofereça também a opção de consultar o preço no widget do MYP Cards.
+• Histórico: gráfico de preço e de vendas ao longo do tempo, no estilo do que a Liga mostra, só que mais completo.
+• Selo de confiabilidade: avisar quando o preço da Liga não é confiável (coleção recém-lançada e inflada, pouca venda, vendedores tentando inflar o preço etc.).
+• Recomendações: indicar boas oportunidades de compra, e só com base em preços confiáveis.
+• Link para a Liga: toda carta tem um botão que abre a página dela na Liga Pokémon.
+• Carteira do usuário: o usuário marca as cartas que tem e quanto pagou, e vê o patrimônio como numa corretora de ações ou cripto: valor atual, lucro/prejuízo e gráfico ao longo do tempo.
+• Interface clean e minimalista.
+Público: colecionadores e jogadores brasileiros. Interface em português do Brasil, valores em R$ por padrão.
+Este documento descreve o produto inteiro, mas a seção 9 define o que entra agora (fase 1). Construa só a fase 1, deixando a arquitetura pronta para as próximas.
+2. Fontes de dados
+Cada fonte vira um adapter isolado com a mesma interface, para trocar ou adicionar fontes sem mexer no resto do sistema. Antes de escrever qualquer coletor, investigue a fonte e registre em docs/fontes.md o que encontrou: URLs, endpoints, campos disponíveis, limites e o que não está disponível.
+2.1 Catálogo: TCGdex
+• API aberta e sem chave: https://api.tcgdex.net/v2/{idioma}/... (documentação). Use pt para as cartas nacionais e ja para as japonesas.
+• Traz séries, coleções, cartas, número, raridade, ilustrador, variantes e imagens (https://assets.tcgdex.net/...).
+• Cartas internacionais costumam ter o mesmo ID em todos os idiomas (ex.: swsh3-136 em pt e en). Use isso para ligar a carta PT ao seu equivalente em inglês, e confira se vale para todas as coleções.
+• Coisas lançadas só no Brasil (promos nacionais, cartas jumbo exclusivas) podem não estar no TCGdex. Preveja um cadastro manual pelo painel admin.
+2.2 Preços no Brasil: Liga Pokémon
+A Liga Pokémon (ligapokemon.com.br) é a fonte principal de preços nacionais e também lista cartas japonesas. Não há API pública, então o projeto precisa de um coletor próprio.
+Como investigar:
+1.  Abra páginas de carta e de coleção e veja, nas requisições de rede, se os preços chegam por algum endpoint JSON usado pela própria página. Se sim, prefira ele.
+2.  Se não houver, leia o HTML (httpx + selectolax/BeautifulSoup). Use Playwright só se a página depender de JavaScript.
+3.  Salve páginas de exemplo como fixtures de teste para os parsers.
+O que coletar, por carta e por variante (idioma, acabamento normal/foil/reverse e condição, quando a Liga separar):
+• menor, médio e maior preço;
+• número de ofertas e de vendedores distintos;
+• histórico de vendas e de preço, se a página mostrar (data, preço, quantidade);
+• a URL da carta na Liga, que alimenta o botão "Ver na Liga";
+• preço de booster e de caixa lacrada, se disponível (usado na fase 3).
+Regras do coletor:
+• Ritmo baixo e configurável (ex.: uma requisição a cada 2 a 5 segundos), com backoff exponencial em erros 429 e 5xx.
+• Cache e coleta incremental: cartas que estão em carteiras, listas de desejos ou que são mais acessadas têm prioridade e são atualizadas com mais frequência.
+• Respeite o robots.txt. Não tente contornar captcha nem bloqueios: se a coleta for bloqueada, pare, registre o erro em job_runs e mostre no site a data da última atualização.
+• Guarde a resposta bruta (comprimida) antes de processar, para poder reprocessar se o parser mudar.
+2.3 Preços internacionais: TCGplayer e Cardmarket
+• O TCGdex já inclui um campo pricing em cada carta, com TCGplayer em USD (atualizado de hora em hora) e Cardmarket em EUR (diário), além de médias de 1, 7 e 30 dias (detalhes). Comece por ele.
+• Alternativas, se faltar algo: pokemontcg.io (chave gratuita) e tcgcsv.com (espelho diário de preços do TCGplayer).
+• Use esses preços como referência para as cartas que também existem na Liga, ligadas pelo equivalente em inglês (2.1). Eles entram na comparação e no selo de confiabilidade (seção 4).
+2.4 Preços japoneses
+• Preço das cartas JP no Brasil: a própria Liga (2.2).
+• Preço no Japão, em ienes: avalie SNKRDUNK (tem histórico de transações), Yuyu-tei e Cardrush (preços de loja), além de APIs de terceiros com cartas japonesas (ex.: pokemonpricetracker.com, plano gratuito limitado). Escolha as fontes viáveis, documente o motivo e aplique as mesmas regras de coleta de 2.2.
+• Ligar uma carta JP à sua versão internacional (mesma arte em outra coleção) não é trivial. Isso fica para a fase 2, com mapeamento assistido (seção 3).
+2.5 Câmbio
+• Cotação PTAX diária do Banco Central (API Olinda/SGS, gratuita) para USD, EUR e JPY.
+• Guarde o histórico: um preço antigo é convertido com o câmbio da data dele, não com o de hoje.
+2.6 Preço complementar no Brasil pelo MYP Cards
+• Na página da carta, ao lado das cotações das outras fontes, ofereça a opção “Consultar preço no MYP Cards”. Ao acioná-la, carregue a incorporação fornecida pelo próprio MYP para aquela carta.
+• Exemplo copiado da opção de incorporar do MYP Cards. O número 456815 pertence a este exemplo.
+<div data-myp-carta="456815"></div>
+<script src="https://mypcards.com/js/embed.js" async></script>
+• No admin, permita vincular a variante ao identificador numérico que aparece em data-myp-carta e à URL do produto no MYP. Guarde ambos em source_mappings, com fonte myp_cards. Confira nome, coleção, número, idioma e acabamento antes de aprovar o vínculo. Quando o MYP agrupar opções no mesmo produto, identifique o preço como referente ao produto e deixe o usuário conferir as opções na origem.
+• Monte o widget com o ID aprovado e a URL fixa do script. Mantenha o link “Abrir no MYP Cards” disponível caso a incorporação falhe. Sem vínculo confirmado, exiba somente as demais fontes para aquela carta.
+• O widget serve para consulta na página. Para alimentar histórico, selo ou carteira com dados do MYP no futuro, será preciso verificar uma fonte de dados adequada que identifique o valor, o tipo de preço, a variante e a data da cotação.
+3. Modelo de dados e mapeamento
+O centro do sistema é uma série temporal de preços por variante de carta e por fonte. Todo gráfico, selo, recomendação e valor de carteira sai dela. Proponha o schema final, partindo desta base:
+Tabela
+Para que serve
+Campos principais
+sets
+Coleções PT e JP
+id, idioma, nome, série/era, data de lançamento, total de cartas, logo, liga_url
+cards
+Cartas
+id, set_id, idioma, número, nome, Pokémon (nº da Pokédex), raridade, rarity_rank, ilustrador, imagem, id do equivalente em inglês
+card_variants
+Variações vendidas separadamente
+card_id, acabamento (normal, foil, reverse...)
+rarity_ranks
+Ordem de raridade
+raridade (texto da fonte), peso numérico, era. Editável no admin
+source_mappings
+Carta ↔ página dela em cada fonte
+variant_id, fonte, id externo, URL, confiança do match, status (automático, aprovado, pendente)
+price_snapshots
+Uma leitura de preço
+variant_id, fonte, condição, data/hora, moeda, mínimo, médio, máximo, nº de ofertas, nº de vendedores, valor em R$, câmbio usado
+sales
+Vendas concluídas, quando a fonte mostra
+variant_id, fonte, data, preço, quantidade, condição
+fx_rates
+Câmbio diário
+data, moeda, cotação PTAX
+reliability_scores
+Histórico do selo
+variant_id, data, score, nível, motivos (JSON)
+users, holdings, transactions
+Carteira
+lotes de compra, vendas e trocas (seção 6)
+portfolio_value_daily
+Patrimônio por dia
+user_id, data, valor, custo investido
+watchlist, alerts
+Desejos e alertas
+variant_id, preço-alvo, condição do alerta, canal
+job_runs
+Execuções dos coletores
+job, início, fim, status, contagens, erro
+Mapeamento entre fontes. Ligar cada carta do catálogo à página certa na Liga, e às outras fontes, é o ponto mais delicado do projeto. Faça em camadas:
+1.  Regra exata: coleção + número + nome normalizado (sem acento, minúsculo, sem sufixos como "ex"/"V" mal formatados).
+2.  Busca aproximada (fuzzy matching) quando a regra falhar.
+3.  Sugestão por LLM nos casos ambíguos: o modelo recebe a carta e os candidatos e devolve o melhor e uma justificativa. Isso fica para a fase 3.
+4.  Revisão humana num painel admin simples: matches com baixa confiança ficam como "pendente" até alguém aprovar.
+O botão "Ver na Liga" usa a URL guardada em source_mappings. Se a carta ainda não foi mapeada, o botão abre a busca da Liga com o nome da carta.
+4. Histórico de preços e selo de confiabilidade
+4.1 Histórico
+Na página de cada carta:
+• Gráfico de preço com o preço médio como linha e uma faixa entre mínimo e máximo. Períodos: 7 dias, 30 dias, 90 dias, 1 ano e tudo.
+• Volume de vendas em barras logo abaixo, no mesmo eixo de tempo.
+• Seletor de fonte: Liga, TCGplayer, Cardmarket e Japão, todas convertidas para R$, podendo sobrepor duas no mesmo gráfico.
+• Últimas vendas em lista (data, preço, condição), quando a fonte fornecer.
+• Sempre separe preço pedido (anúncio) de preço vendido (venda concluída). É a diferença entre os dois que revela tentativa de inflar o preço.
+4.2 Selo de confiabilidade
+Cada variante recebe, a cada coleta, um score de 0 a 100 que vira um de três níveis: Confiável, Atenção ou Não confiável. O selo sempre mostra os motivos em português claro, por exemplo: "Coleção lançada há 12 dias; só 2 vendas no último mês".
+O score é calculado por regras e estatística, não por LLM. Todos os limites abaixo são pontos de partida e ficam num arquivo de configuração:
+Sinal
+Regra inicial
+Mensagem ao usuário
+Coleção recente
+Lançada há menos de 30 dias: penalidade forte. De 30 a 60 dias: penalidade média
+"Lançamento recente: preços costumam cair nas primeiras semanas"
+Pouca liquidez
+Menos de 3 vendas em 30 dias com muitas ofertas abertas
+"Pouca venda: o preço anunciado pode não ser o preço real"
+Pedido muito acima do vendido
+Mediana dos anúncios mais de 1,5× a mediana das vendas
+"Anúncios bem acima das vendas reais"
+Dispersão alta
+Máximo/mínimo muito distantes ou coeficiente de variação alto
+"Preços muito espalhados entre vendedores"
+Salto sem volume
+Alta de mais de 30% em 7 dias com menos de 3 vendas
+"Subida brusca com pouquíssimas vendas"
+Vendedores concentrados
+Um vendedor com mais de 50% das ofertas, ou poucos vendedores no total
+"Poucos vendedores controlam a oferta"
+Diferença internacional
+Preço na Liga acima de 2× (ou abaixo de 0,5×) do internacional convertido, já somando frete e impostos estimados
+"Muito acima do mercado internacional"
+Dados desatualizados
+Última coleta há mais de 48 h
+"Preço pode estar desatualizado"
+Pouco histórico
+Menos de N leituras de preço
+"Histórico curto para avaliar"
+Se uma fonte não fornecer algum dado (por exemplo, vendas concluídas), o sinal correspondente é desligado e o selo avisa que a avaliação é parcial. Nunca invente o dado.
+4.3 Preço justo estimado
+Além do preço da Liga, calcule um preço justo: a mediana das vendas reais recentes, ponderada pela proximidade no tempo. Quando houver pouca venda, ele se apoia no preço internacional convertido. Esse valor alimenta as recomendações (seção 5) e é uma das opções de cálculo da carteira (seção 6).
+Regras de uso do selo:
+• Uma carta com selo Não confiável nunca aparece como "boa compra" nem nos rankings de altas e baixas.
+• A carteira mostra quanto do patrimônio está apoiado em preços não confiáveis.
+• Guarde o histórico do selo, para mostrar quando uma carta passou de vermelho para verde.
+5. Funcionalidades de mercado e descoberta
+5.1 Páginas principais
+• Coleções: lista de todas as coleções PT e JP, filtrável por idioma e era, com data de lançamento, número de cartas e valor total da coleção.
+• Página da coleção: grade de imagens das cartas, ordenável por número, raridade (rarity_rank) ou valor. Filtros por raridade, tipo e faixa de preço. Mostra o valor total da coleção, a contagem de cartas por raridade e o link da coleção na Liga.
+• Página da carta: imagem grande, dados da carta, variantes, preço por fonte em R$, consulta opcional ao MYP Cards pela incorporação da seção 2.6, selo de confiabilidade, preço justo, gráficos (seção 4), botão "Ver na Liga" e os botões "Adicionar à carteira", "Lista de desejos" e "Criar alerta".
+• Comparação de idiomas: na página da carta, a mesma carta em PT, EN e JP lado a lado, em reais, com câmbio do dia.
+5.2 Análise e recomendações
+• Boas compras: ranking de cartas cujo menor preço atual está X% abaixo do preço justo (ou da mediana de 30 dias), com liquidez mínima e selo que não seja vermelho. Cada item explica por que entrou.
+• "Espere para comprar": a partir do histórico das coleções anteriores, calcule a curva típica de preço depois do lançamento (variação mediana por raridade nos dias 0 a 120). Em coleções novas, mostre a faixa esperada e o aviso, por exemplo: "Ilustrações raras costumam cair cerca de X% nos primeiros 60 dias".
+• Oportunidade de importação: cartas com diferença grande entre o preço no Brasil e o internacional ou japonês, já considerando frete, imposto e taxa de cartão (valores configuráveis).
+• "Vale abrir booster?": valor esperado de um booster = soma, para cada raridade, de (chance de sair × preço médio das cartas daquela raridade). Compare com o preço do booster e da caixa lacrada. As chances (pull rates) ficam numa tabela editável, com fonte citada e aviso de que são estimativas.
+• Índices de mercado: índice por coleção, por era e um "Top 100", com base 100 na data inicial. Mostra se o mercado todo está subindo ou se é só uma carta.
+• Rankings: maiores altas e baixas em 7 e 30 dias (só cartas com selo confiável) e as mais caras de cada coleção.
+• Calendário de lançamentos BR e JP. Como as coleções japonesas saem antes, os preços JP servem de prévia para as cartas que vão chegar aqui.
+5.3 Navegação e busca
+• Busca com autocompletar por nome (PT, EN ou JP), por número ("199/165") e por coleção.
+• Página por Pokémon: todas as cartas de um Pokémon em todas as coleções e idiomas, ordenáveis por preço ou data.
+• Página por ilustrador.
+• Comparar duas cartas: gráficos, preços e selos lado a lado.
+• Busca em linguagem natural (fase 3), por exemplo "Pikachus abaixo de R$50 da 151": um LLM converte o texto em filtros, e a consulta roda no banco normalmente.
+5.4 Alertas e lista de desejos
+• O usuário define um preço-alvo ou uma condição ("abaixo de R$X", "selo ficou verde", "caiu X% em 7 dias").
+• O aviso chega por e-mail (fase 2) e por Telegram ou push (opcional, mais tarde).
+• A lista de desejos mostra o preço atual contra o preço-alvo de cada carta.
+6. Carteira do usuário (estilo ações e cripto)
+A carteira trata cada carta como um ativo: o usuário registra o que tem e quanto pagou, e o sistema mostra quanto vale hoje e como isso mudou ao longo do tempo.
+6.1 Cadastro
+• Login por e-mail ou Google (Supabase Auth).
+• Adicionar cartas por busca com autocompletar, em lote (várias de uma vez na página da coleção) ou importando um CSV. Exportar para CSV também.
+• Cada entrada é um lote de compra: variante, idioma, condição, quantidade, preço pago em R$, data da compra, onde comprou e notas. Campo opcional para carta graduada (empresa e nota).
+• Registro de vendas e trocas, que tiram cartas da carteira e geram lucro realizado.
+• Várias compras da mesma carta geram custo médio, como numa corretora.
+6.2 Painel da carteira
+• Resumo no topo: patrimônio atual, custo total investido, lucro/prejuízo em R$ e em %, e variação no dia, em 7 dias e em 30 dias.
+• Gráfico do patrimônio ao longo do tempo, com o custo investido como segunda linha. Ele vem de portfolio_value_daily, recalculado todo dia depois das coletas.
+• Base de cálculo escolhida pelo usuário: preço médio da Liga (padrão), menor preço da Liga ou preço justo (seção 4.3).
+• Alocação por coleção, idioma e raridade.
+• Melhores e piores posições: as cartas que mais valorizaram e as que mais caíram desde a compra.
+• Lucro realizado vs. não realizado.
+• Aviso de confiabilidade: "R$X do seu patrimônio (Y%) está em cartas com preço não confiável".
+6.3 Progresso de coleção
+• Para cada coleção: quantas cartas o usuário tem do total ("142 de 207, 68%") e quanto custaria completar pelos preços atuais.
+• Metas parciais: só uma raridade (por exemplo, todas as ilustrações especiais) ou o set completo com todas as variantes (master set).
+6.4 Privacidade e perfil público
+• A carteira é privada por padrão, protegida por Row Level Security no Postgres.
+• Perfil público opcional, com link para compartilhar a coleção. O usuário escolhe se os valores aparecem ou ficam ocultos.
+7. Design de interface
+O visual é clean e minimalista, inspirado em apps de investimento modernos: muito espaço em branco, poucos elementos por tela e a imagem da carta como protagonista.
+Estilo:
+• Paleta neutra (tons de cinza) com uma única cor de destaque.
+• Verde e vermelho só para alta e baixa de preço. Verde, amarelo e vermelho só para o selo, sempre com ícone e texto junto, nunca só a cor (acessibilidade).
+• Fonte sans-serif moderna (Inter ou Geist), poucos tamanhos, números tabulares (tabular-nums) para os valores ficarem alinhados.
+• Cantos arredondados, bordas finas, sem sombras pesadas nem gradientes.
+• Modo claro e escuro.
+• Pensado primeiro para celular: muita gente consulta preço na loja ou em eventos.
+Componentes e detalhes:
+• Tailwind CSS + shadcn/ui.
+• Gráficos de preço com TradingView Lightweight Charts ou Recharts (escolha e justifique).
+• Mini-gráfico (sparkline) dos últimos 30 dias ao lado do preço em todas as listas.
+• Ícone "?" com explicação curta em cada métrica (selo, preço justo, valor esperado, índice).
+• Fonte e horário da atualização sempre visíveis junto do preço, por exemplo: "Liga · atualizado há 3 h".
+• Esqueletos de carregamento em vez de spinners. Telas vazias com uma ação clara ("Adicione sua primeira carta").
+• Contraste e navegação por teclado no padrão WCAG AA.
+Telas:
+1.  Início: busca em destaque, índices de mercado, maiores altas e baixas, boas compras e próximos lançamentos.
+2.  Coleções e Página da coleção.
+3.  Página da carta.
+4.  Carteira (resumo, gráfico, posições, progresso).
+5.  Desejos e alertas.
+6.  Comparar cartas.
+7.  Admin: revisão de mapeamentos, cadastro manual de cartas e status dos coletores.
+No rodapé, um aviso: o site não tem afiliação com The Pokémon Company, Nintendo ou Liga Pokémon, e os preços são informativos.
+8. Arquitetura e stack
+O projeto é um pipeline de dados com um site em cima. Se achar que alguma escolha abaixo é pior que uma alternativa, proponha a troca e explique antes de implementar.
+Estrutura (monorepo):
+/apps/web      Next.js (App Router) + TypeScript + Tailwind + shadcn/ui
+/workers       Python 3.12: coletores, normalização, métricas, score, carteira
+/db            migrações SQL e views
+/docs          fontes.md, decisões de arquitetura, como rodar
+Fluxo dos dados:
+1.  Coleta (adapters): cada fonte implementa a mesma interface (ex.: buscar_catalogo(), buscar_precos(variante)) e devolve modelos Pydantic.
+2.  Camada bruta: a resposta original é salva comprimida, para poder reprocessar.
+3.  Camada normalizada: cartas, variantes, snapshots e vendas no Postgres, em R$ e na moeda original.
+4.  Camada analítica: médias móveis, preço justo, score de confiabilidade, índices, valor diário das carteiras.
+5.  Site: lê views do Postgres, com cache (ISR) nas páginas de coleção e de carta.
+Banco: Postgres no Supabase. Row Level Security em tudo que é do usuário. Índice em price_snapshots (variant_id, fonte, capturado_em). Se o volume crescer, considerar particionamento por mês ou TimescaleDB.
+Agendamento dos jobs:
+Job
+Frequência inicial
+Catálogo TCGdex (PT e JP)
+Semanal, e manual quando sair coleção nova
+Liga: cartas prioritárias (em carteiras, desejos, mais vistas)
+A cada 6 h
+Liga: demais cartas
+Diária, em rodízio
+Preços internacionais
+Diária
+Preços japoneses
+Diária
+Câmbio PTAX
+Diária
+Métricas, score e carteiras
+Depois de cada coleta
+No começo, use cron do GitHub Actions. Depois, um worker dedicado (Railway ou Fly.io) com fila.
+LLM: só em três lugares: sugestão de mapeamento, texto explicativo opcional ("por que essa carta subiu") e busca em linguagem natural. Nunca para calcular ou estimar preço. Fica atrás de uma interface com o provedor configurável por variável de ambiente.
+Qualidade e operação:
+• Tabela job_runs com status, contagens e erros de cada execução, visível no admin, e um alerta quando um coletor falha duas vezes seguidas.
+• Testes: pytest nos parsers (com as páginas salvas como fixtures), no cálculo do score, do preço justo e da carteira. Vitest/Playwright no front.
+• Todos os limites e pesos num arquivo de configuração, nunca no meio do código.
+• .env.example com todas as variáveis.
+• Deploy: Vercel (site) + Supabase (banco e auth).
+9. Fases de entrega
+Construa agora só a fase 1. As fases 2 e 3 são descritas para a arquitetura já nascer preparada para elas.
+Fase 1: MVP (fazer agora)
+1.  Estrutura do monorepo, banco, migrações e .env.example.
+2.  Importação do catálogo TCGdex em pt e ja, mais a tabela rarity_ranks.
+3.  Câmbio PTAX diário com histórico.
+4.  Preços internacionais pelo campo pricing do TCGdex.
+5.  Coletor da Liga funcionando para um recorte de validação: 3 coleções PT recentes e 1 coleção JP.
+6.  Mapeamento por regra exata e aproximada, com painel admin para aprovar os pendentes.
+7.  Páginas: Início simples (busca + altas e baixas), Coleções, Página da coleção e Página da carta com gráfico de histórico e botão "Ver na Liga".
+8.  Selo de confiabilidade v1 com os sinais que os dados coletados permitirem.
+9.  Login e carteira básica: adicionar lotes, valor atual, lucro/prejuízo e gráfico do patrimônio.
+10.  Design da seção 7 aplicado em tudo acima, modo claro e escuro, funcionando bem no celular.
+11.  Incorporar o widget opcional do MYP Cards para as cartas com vínculo aprovado no admin.
+A fase 1 está pronta quando:
+[ ] Em duas cartas com IDs MYP confirmados, navegar de uma para a outra exibe o produto correto. Em carta sem vínculo ou com o script indisponível, as demais fontes continuam acessíveis.
+[ ] Os jobs rodam sozinhos no agendador e registram cada execução em job_runs.
+[ ] Pelo menos 90% das cartas do recorte estão mapeadas na Liga, e o resto aparece como pendente no admin.
+[ ] Toda carta do recorte mostra preço em R$, fonte, horário da atualização, selo com motivos e gráfico.
+[ ] A carteira calcula patrimônio e lucro/prejuízo corretamente, com testes cobrindo custo médio e vendas.
+[ ] Os testes passam e o README explica como rodar tudo localmente do zero.
+Fase 2
+• Coleta completa de todas as coleções PT e JP.
+• Histórico de vendas detalhado e todos os sinais do selo.
+• Preço justo, boas compras, índices e rankings.
+• Lista de desejos e alertas por e-mail.
+• Progresso de coleção, alocação e melhores/piores posições na carteira.
+• Preços de sites japoneses e comparação PT/EN/JP.
+• Calendário de lançamentos e páginas por Pokémon.
+Fase 3
+• "Vale abrir booster?", "Espere para comprar" e oportunidade de importação.
+• LLM no mapeamento e busca em linguagem natural.
+• Ligação entre cartas JP e seus equivalentes internacionais.
+• Página por ilustrador, comparar cartas e perfil público.
+• Importação de CSV, alertas por Telegram/push e scanner de carta pela câmera.
+10. Como você deve trabalhar
+1.  Comece pelo plano. Antes de escrever código, apresente: estrutura de pastas, schema do banco, lista de tarefas da fase 1 em ordem e as dúvidas que tiver. Espere minha aprovação.
+2.  Investigue antes de coletar. Para cada fonte, descubra o que ela realmente oferece e registre em docs/fontes.md. Se um dado previsto aqui não existir, avise e adapte, em vez de improvisar.
+3.  Nunca invente dados. Nada de preço inventado, chance de booster chutada ou dados falsos em produção. Dados de exemplo só no ambiente de desenvolvimento, marcados como tal.
+4.  Trabalhe em passos pequenos: uma tarefa por vez, com commits pequenos e mensagens claras. Ao fim de cada tarefa, diga o que foi feito, como testar e o que ficou pendente.
+5.  Estilo de código: didático e legível, com tipagem (type hints no Python, TypeScript estrito no front). Comentários em português e só para marcar etapas ou trechos realmente importantes, sem comentário em cada linha. Quando tomar uma decisão técnica relevante, explique o conceito por trás dela.
+6.  Pergunte quando houver ambiguidade que mude o resultado. Para o resto, escolha o padrão mais razoável e registre a decisão em docs/decisoes.md.
+7.  Interface em português do Brasil, valores em R$ com formatação brasileira (R$ 1.234,56) e datas em dd/mm/aaaa.
+8.  Ao terminar a fase 1, entregue um resumo com o que funciona, as limitações conhecidas (especialmente das fontes de dados) e uma sugestão de ordem para a fase 2.

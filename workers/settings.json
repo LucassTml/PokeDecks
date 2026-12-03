@@ -1,0 +1,40 @@
+{
+  "sample": [
+    "pt:me04",
+    "pt:me05",
+    "pt:me06",
+    "ja:S12a"
+  ],
+  "priority_batch": 60,
+  "rotation_batch": 120,
+  "score": {
+    "new_days": 30,
+    "recent_days": 60,
+    "stale_hours": 48,
+    "min_reads": 3,
+    "dispersion_ratio": 3,
+    "min_sellers": 3,
+    "concentration": 0.5,
+    "min_sales": 3,
+    "many_offers": 8,
+    "ask_sold_ratio": 1.5,
+    "jump_ratio": 1.3,
+    "international_low": 0.5,
+    "international_high": 2,
+    "import_factor": 1.3,
+    "green": 75,
+    "amber": 45,
+    "penalties": {
+      "new": 28,
+      "recent": 14,
+      "stale": 25,
+      "short": 18,
+      "dispersion": 14,
+      "sellers": 15,
+      "liquidity": 18,
+      "spread": 15,
+      "jump": 20,
+      "international": 15
+    }
+  }
+}

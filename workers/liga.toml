@@ -1,0 +1,20 @@
+[network]
+interval_seconds = 4.0
+timeout_seconds = 25
+attempts = 3
+backoff_seconds = 5
+max_body_bytes = 8000000
+max_retry_after_seconds = 120
+user_agent = "PokeDecks/1.0 (catalogo brasileiro de cartas Pokemon)"
+
+[matching]
+minimum_fuzzy_ratio = 0.74
+
+[rotation]
+batch_size = 100
+standard_hours = 24
+priority_hours = 6
+
+[scope]
+pt = ["me04", "me05", "me06"]
+ja = ["S12a"]

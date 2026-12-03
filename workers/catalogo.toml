@@ -1,0 +1,28 @@
+# Ordem inicial. O admin pode ajustar os pesos das raridades por era no banco.
+[[rarity]]
+weight = 100
+terms = ["hiper", "hyper", "mur", "ur"]
+[[rarity]]
+weight = 90
+terms = ["especial", "special", "sar"]
+[[rarity]]
+weight = 80
+terms = ["secreta", "secret", "hr"]
+[[rarity]]
+weight = 70
+terms = ["ultra", "sr"]
+[[rarity]]
+weight = 60
+terms = ["ilustracao", "illustration", "ar"]
+[[rarity]]
+weight = 50
+terms = ["dupla", "double", "rr"]
+[[rarity]]
+weight = 40
+terms = ["rara", "rare", "r"]
+[[rarity]]
+weight = 20
+terms = ["incomum", "uncommon", "u"]
+[[rarity]]
+weight = 10
+terms = ["comum", "common", "c"]
