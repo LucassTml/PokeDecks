@@ -287,7 +287,7 @@ def carteiras(conexao, run: Execucao) -> None:
         dias = patrimonio_diario(lancamentos, series, hoje, duvidosas)
         with conexao.transaction(), conexao.cursor() as cur:
             cur.execute("delete from portfolio_value_daily where user_id = %s", (usuario["user_id"],))
-            cur.executemany("""insert into portfolio_value_daily (user_id, day, value, cost, missing, unreliable_value)
-                values (%s, %s, %s, %s, %s, %s)""",
-                [(usuario["user_id"], d.dia, round(d.valor, 2), round(d.custo, 2), d.sem_preco, round(d.nao_confiavel, 2)) for d in dias])
+            cur.executemany("""insert into portfolio_value_daily (user_id, day, value, cost, missing, unreliable_value, gain)
+                values (%s, %s, %s, %s, %s, %s, %s)""",
+                [(usuario["user_id"], d.dia, round(d.valor, 2), round(d.custo, 2), d.sem_preco, round(d.nao_confiavel, 2), round(d.ganho, 2)) for d in dias])
         run.somar("carteiras")

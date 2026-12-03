@@ -47,5 +47,5 @@ export interface Transacao {
   id: string; variant_id: string; kind: 'buy' | 'sell' | 'trade'; quantity: number; unit_brl: number; day: string; condition: string;
   grader: string; grade: string; store: string; notes: string; created_at: string;
 }
-export interface DiaCarteira { day: string; value: number; cost: number; missing: number; unreliable_value: number }
+export interface DiaCarteira { day: string; value: number; cost: number; missing: number; unreliable_value: number; gain: number }
 export interface Faceta { kind: 'raridade' | 'tipo'; language: Idioma; value: string; rank: number; cards: number }

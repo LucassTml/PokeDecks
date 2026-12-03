@@ -146,4 +146,14 @@ def test_patrimonio_diario_usa_ultima_cotacao_conhecida():
                              {"v": [(date(2026, 11, 2), Decimal(15)), (date(2026, 11, 5), Decimal(20))]}, date(2026, 11, 5), ["v"])
     assert [(d.valor, d.custo, d.sem_preco, d.nao_confiavel) for d in dias] == [
         (0, 0, 2, 0), (30, 20, 1, 30), (30, 20, 1, 30), (15, 10, 1, 15), (20, 10, 1, 20)]
+    # Dia 2: primeira cotação, não é ganho. Dia 4: vende a 30 uma carta cotada a 15. Dia 5: a que ficou sobe de 15 para 20.
+    assert [d.ganho for d in dias] == [0, 0, 0, 15, 5]
     assert patrimonio_diario([], {}, date(2026, 11, 5)) == []
+
+
+def test_ganho_do_dia_desconta_compras():
+    precos = {"v": [(date(2026, 11, 1), Decimal(10)), (date(2026, 11, 3), Decimal(12))]}
+    dias = patrimonio_diario([lote(1, "buy", 1, "8", 1), lote(2, "buy", 5, "10", 2), lote(3, "sell", 6, "11", 3), lote(4, "buy", 1, "50", 2, variant_id="x"),
+                              lote(5, "sell", 1, "70", 3, variant_id="x")], precos, date(2026, 11, 4))
+    # Compra abaixo do mercado (+2), compra a preço de mercado (0), venda abaixo do novo preço (+6) e lucro da carta sem cotação (+20).
+    assert [d.ganho for d in dias] == [2, 0, 26, 0]

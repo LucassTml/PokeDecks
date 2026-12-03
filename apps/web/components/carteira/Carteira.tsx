@@ -73,7 +73,7 @@ export function Carteira() {
   const comResultado = exibidas.filter(p => p.pct != null).sort((a, b) => b.pct! - a.pct!);
   const melhores = comResultado.filter(p => p.pct! > 0).slice(0, 3), piores = comResultado.filter(p => p.pct! < 0).slice(-3).reverse();
   const semLiga = exibidas.filter(p => p.preco != null && p.mercado?.source !== 'liga').length;
-  const mudanca = ([1, 7, 30] as const).map(n => ({ n, v: variacao(dados.dias.map(d => ({ day: d.day, value: Number(d.value), cost: Number(d.cost) })), n, dados.lancamentos) }));
+  const mudanca = ([1, 7, 30] as const).map(n => ({ n, v: variacao(dados.dias.map(d => ({ day: d.day, value: Number(d.value), gain: Number(d.gain) })), n, dados.lancamentos) }));
 
   const botoes = (
     <div className="flex flex-wrap items-center gap-2"><Botao onClick={() => setProcurar(true)}><Plus size={16} aria-hidden />Adicionar carta</Botao><ArquivoCsv dados={dados} aoImportar={atualizar} /></div>
@@ -98,10 +98,10 @@ export function Carteira() {
         <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-3 lg:grid-cols-6">
           <Metrica rotulo="Custo investido" ajuda="Custo médio das cartas que você ainda tem, inclusive graduadas e sem preço.">{brl(investido)}</Metrica>
           <Metrica rotulo="Lucro realizado" ajuda="Vendas e trocas menos o custo médio do que saiu."><Delta valor={resumo.realizado} /></Metrica>
-          {mudanca.map(({ n, v }) => <Metrica key={n} rotulo={n === 1 ? 'No dia' : `Em ${n} dias`} ajuda="Ganho no período, sem contar o que você comprou nele."><Delta valor={v?.valor ?? null} parte={v?.pct} /></Metrica>)}
+          {mudanca.map(({ n, v }) => <Metrica key={n} rotulo={n === 1 ? 'No dia' : `Em ${n} dias`} ajuda="Valorização no período, descontando compras e somando vendas. A primeira cotação de uma carta não conta como ganho."><Delta valor={v?.valor ?? null} parte={v?.pct} /></Metrica>)}
           <Metrica rotulo="Cartas">{num(exibidas.reduce((s, p) => s + p.quantidade, 0))}</Metrica>
         </div>
-        {resumo.naoConfiavel > 0 && <p className="mt-4 flex items-start gap-2 rounded-lg bg-warn-soft p-3 text-sm text-warn"><AlertTriangle size={17} aria-hidden className="mt-0.5 shrink-0" />{brl(resumo.naoConfiavel)} do seu patrimônio ({decimal((resumo.naoConfiavel / resumo.valor) * 100, 0)}%) está em cartas com preço não confiável.</p>}
+        {resumo.naoConfiavel > 0 && <p className="mt-4 flex items-start gap-2 rounded-lg bg-warn-soft p-3 text-sm text-warn"><AlertTriangle size={17} aria-hidden className="mt-0.5 shrink-0" />{brl(resumo.naoConfiavel)} do seu patrimônio ({decimal((resumo.naoConfiavel / resumo.valor) * 100, resumo.naoConfiavel * 100 < resumo.valor ? 1 : 0)}%) está em cartas com preço não confiável.</p>}
         {(resumo.semPreco > 0 || (semLiga > 0 && base !== 'justo')) && (
           <p className="fine mt-3">{resumo.semPreco > 0 && `${num(resumo.semPreco)} carta${resumo.semPreco > 1 ? 's' : ''} sem preço comparável (custo de ${brl(resumo.custoSemPreco)}) fora do patrimônio. `}{semLiga > 0 && base !== 'justo' && `${num(semLiga)} posiç${semLiga > 1 ? 'ões usam' : 'ão usa'} outra fonte por ainda não ter preço da Liga.`}</p>
         )}

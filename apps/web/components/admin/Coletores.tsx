@@ -66,7 +66,7 @@ function Cobertura({ linhas, aoMudar }: { linhas: Cobertura[]; aoMudar: () => vo
       <div className="panel overflow-x-auto" tabIndex={0} role="region" aria-label="Cobertura da Liga"><table className="tabela"><thead><tr><th>Coleção</th><th>Código na Liga</th><th className="num">Cartas</th><th className="num">Mapeadas</th><th className="num">Pendentes</th></tr></thead>
         <tbody>{lista.map(l => <tr key={l.set_id}><td>{l.set_name} <span className="text-xs text-ink-3">{IDIOMAS[l.language]}</span></td>
           <td><form className="flex gap-1" onSubmit={e => { e.preventDefault(); void salvar(l.set_id, String(new FormData(e.currentTarget).get('codigo'))); }}><input name="codigo" aria-label={`Código de ${l.set_name} na Liga`} className="field !h-9 !w-24 !text-sm" maxLength={20} defaultValue={l.liga_code ?? ''} /><Botao tipo="discreto" type="submit" className="!min-h-9 !px-2">Salvar</Botao></form></td>
-          <td className="num">{num(l.cards)}</td><td className="num">{num(l.mapped)} ({decimal((l.mapped / l.cards) * 100, 0)}%)</td><td className="num">{num(l.pending)}</td></tr>)}</tbody></table></div>
+          <td className="num">{num(l.cards)}</td><td className="num">{num(l.mapped)} ({decimal((l.mapped / l.cards) * 100, 1)}%)</td><td className="num">{num(l.pending)}</td></tr>)}</tbody></table></div>
       <Falha texto={erro} />
     </section>
   );

@@ -91,8 +91,8 @@ export function Scanner() {
   return (
     <div className="flex flex-col gap-4">
       {ligada && (
-        <div className="relative overflow-hidden rounded-xl border border-line bg-black">
-          <video ref={video} playsInline muted aria-label="Imagem da câmera" className="block max-h-[60dvh] w-full object-cover" />
+        <div className="relative mx-auto w-fit overflow-hidden rounded-xl border border-line bg-black">
+          <video ref={video} playsInline muted aria-label="Imagem da câmera" className="block max-h-[60dvh] max-w-full" />
           <div aria-hidden className="pointer-events-none absolute rounded-lg border-2 border-white" style={{ left: `${FAIXA.x * 100}%`, top: `${FAIXA.y * 100}%`, width: `${FAIXA.largura * 100}%`, height: `${FAIXA.altura * 100}%` }} />
         </div>
       )}

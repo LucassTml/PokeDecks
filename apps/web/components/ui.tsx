@@ -80,7 +80,7 @@ export function Vazio({ titulo, texto, children }: { titulo: string; texto?: str
 export function Metrica({ rotulo, ajuda, children, detalhe }: { rotulo: string; ajuda?: string; children: ReactNode; detalhe?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1 text-xs text-ink-2">{rotulo}{ajuda && <Ajuda texto={ajuda} />}</div>
+      <div className="flex min-h-6 items-center gap-1 text-xs text-ink-2">{rotulo}{ajuda && <Ajuda texto={ajuda} />}</div>
       <div className="mt-1 text-lg font-semibold tracking-tight">{children}</div>
       {detalhe && <div className="mt-0.5 text-xs text-ink-3">{detalhe}</div>}
     </div>

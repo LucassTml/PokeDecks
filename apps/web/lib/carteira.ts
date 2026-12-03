@@ -58,18 +58,16 @@ export function resumir(lista: Posicao[], mercado: Map<string, Mercado>, base: B
   return r;
 }
 
-export const realizadoAte = (lancamentos: Transacao[], dia: string) =>
-  posicoes(lancamentos.filter(t => t.day <= dia)).reduce((s, p) => s + p.realizado, 0);
-
-/** Ganho entre a última data e N dias antes: sem contar o que foi aportado e somando o que foi realizado em vendas. */
-export function variacao(dias: { day: string; value: number; cost: number }[], n: number, lancamentos: Transacao[]): { valor: number; pct: number | null } | null {
+/** Soma dos ganhos diários dos últimos N dias. A porcentagem usa o valor inicial mais o que foi comprado no período. */
+export function variacao(dias: { day: string; value: number; gain: number }[], n: number, lancamentos: Transacao[]): { valor: number; pct: number | null } | null {
   const ultimo = dias.at(-1);
   if (!ultimo) return null;
   const alvo = new Date(`${ultimo.day}T12:00:00Z`);
   alvo.setUTCDate(alvo.getUTCDate() - n);
   const antes = dias.filter(d => d.day <= alvo.toISOString().slice(0, 10)).at(-1);
   if (!antes) return null;
-  const realizado = realizadoAte(lancamentos, ultimo.day) - realizadoAte(lancamentos, antes.day);
-  const valor = ultimo.value - ultimo.cost - (antes.value - antes.cost) + realizado;
-  return { valor, pct: antes.value > 0 ? valor / antes.value : null };
+  const noPeriodo = (dia: string) => dia > antes.day && dia <= ultimo.day;
+  const valor = dias.reduce((s, d) => s + (noPeriodo(d.day) ? d.gain : 0), 0);
+  const base = antes.value + lancamentos.reduce((s, t) => s + (t.kind === 'buy' && noPeriodo(t.day) ? t.quantity * t.unit_brl : 0), 0);
+  return { valor, pct: base > 0 ? valor / base : null };
 }

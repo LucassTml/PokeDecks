@@ -55,6 +55,7 @@ class Dia:
     custo: Decimal
     sem_preco: int
     nao_confiavel: Decimal
+    ganho: Decimal = Decimal(0)
 
 
 def patrimonio_diario(lancamentos: Iterable[Mapping], precos: Mapping[str, list[tuple[date, Decimal]]], ate: date,
@@ -62,6 +63,8 @@ def patrimonio_diario(lancamentos: Iterable[Mapping], precos: Mapping[str, list[
     """Valor de cada dia usando a última cotação conhecida até aquele dia.
 
     Cartas graduadas e variantes sem cotação ficam fora do valor e do custo do dia e entram em sem_preco.
+    O ganho do dia desconta compras e soma vendas. A primeira cotação de uma carta que já estava na carteira não é
+    valorização: nesse dia só conta o que foi realizado.
     """
     fila = ordenar(lancamentos)
     if not fila:
@@ -70,16 +73,30 @@ def patrimonio_diario(lancamentos: Iterable[Mapping], precos: Mapping[str, list[
     atuais: dict[Chave, Posicao] = {}
     dias, indice, dia = [], 0, fila[0]["day"]
     while dia <= ate:
+        antes = {c: (p.quantidade, p.realizado) for c, p in atuais.items()}
+        fluxo: dict[Chave, Decimal] = {}
         while indice < len(fila) and fila[indice]["day"] <= dia:
             t = fila[indice]
-            aplicar(atuais.setdefault(chave(t), Posicao()), t["kind"], t["quantity"], Decimal(str(t["unit_brl"])))
+            c, unitario = chave(t), Decimal(str(t["unit_brl"]))
+            aplicar(atuais.setdefault(c, Posicao()), t["kind"], t["quantity"], unitario)
+            fluxo[c] = fluxo.get(c, Decimal(0)) + t["quantity"] * unitario * (-1 if t["kind"] == "buy" else 1)
             indice += 1
-        total, custo, falta, incerto = Decimal(0), Decimal(0), 0, Decimal(0)
-        for (variante, _, graduadora, _), posicao in atuais.items():
-            if not posicao.quantidade:
+        total, custo, falta, incerto, ganho = Decimal(0), Decimal(0), 0, Decimal(0), Decimal(0)
+        for c, posicao in atuais.items():
+            variante, _, graduadora, _ = c
+            quantidade, realizado = antes.get(c, (0, Decimal(0)))
+            if not posicao.quantidade and not quantidade and c not in fluxo:
                 continue
             datas, valores = series.get(variante, ([], []))
             posicao_serie = bisect_right(datas, dia) - 1
+            anterior = bisect_right(datas, dia - timedelta(days=1)) - 1
+            if graduadora or posicao_serie < 0 or (quantidade and anterior < 0):
+                ganho += posicao.realizado - realizado
+            else:
+                ganho += valores[posicao_serie] * posicao.quantidade + fluxo.get(c, Decimal(0))
+                ganho -= valores[anterior] * quantidade if quantidade else 0
+            if not posicao.quantidade:
+                continue
             if graduadora or posicao_serie < 0:
                 falta += posicao.quantidade
                 continue
@@ -87,6 +104,6 @@ def patrimonio_diario(lancamentos: Iterable[Mapping], precos: Mapping[str, list[
             total, custo = total + parcela, custo + posicao.custo
             if variante in duvidosas:
                 incerto += parcela
-        dias.append(Dia(dia, total, custo, falta, incerto))
+        dias.append(Dia(dia, total, custo, falta, incerto, ganho))
         dia += timedelta(days=1)
     return dias

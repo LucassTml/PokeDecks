@@ -39,11 +39,12 @@ describe('valor da carteira', () => {
     const r = resumir(lista, new Map([['v', m({ level: 'Não confiável' })]]), 'media');
     expect(r).toEqual({ valor: 200, custo: 80, custoSemPreco: 515, semPreco: 4, realizado: 0, naoConfiavel: 200 });
   });
-  test('variação do período desconta aportes e soma o realizado', () => {
-    const lanc = [t('buy', 1, 100, '2026-01-01'), t('buy', 1, 50, '2026-01-08'), t('sell', 1, 90, '2026-01-09')];
-    const dias = [{ day: '2026-01-02', value: 110, cost: 100 }, { day: '2026-01-09', value: 70, cost: 75 }];
-    // Ganho não realizado foi de +10 para -5, e a venda realizou 15.
+  test('variação do período soma os ganhos diários e conta as compras na base', () => {
+    const lanc = [t('buy', 1, 100, '2026-01-01'), t('buy', 1, 90, '2026-01-08')];
+    const dias = [{ day: '2026-01-01', value: 100, gain: 7 }, { day: '2026-01-02', value: 110, gain: 10 }, { day: '2026-01-08', value: 210, gain: 10 }, { day: '2026-01-09', value: 200, gain: -10 }];
+    expect(variacao(dias, 1, lanc)).toEqual({ valor: -10, pct: -10 / 210 });
     expect(variacao(dias, 7, lanc)).toEqual({ valor: 0, pct: 0 });
+    expect(variacao(dias, 8, lanc)).toEqual({ valor: 10, pct: 10 / 190 });
     expect(variacao(dias, 30, lanc)).toBeNull();
     expect(variacao([], 1, [])).toBeNull();
   });

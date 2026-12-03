@@ -39,7 +39,7 @@ export const mercadoDasVariantes = async (ids: string[]) =>
 export async function carregarCarteira(usuario: string): Promise<DadosCarteira> {
   const [lancamentos, dias, perfil] = await Promise.all([
     tudo<Transacao>((de, ate) => db.from('transactions').select('id,variant_id,kind,quantity,unit_brl,day,condition,grader,grade,store,notes,created_at').order('day').order('created_at').order('id').range(de, ate)),
-    tudo<DiaCarteira>((de, ate) => db.from('portfolio_value_daily').select('day,value,cost,missing,unreliable_value').order('day').range(de, ate)),
+    tudo<DiaCarteira>((de, ate) => db.from('portfolio_value_daily').select('day,value,cost,missing,unreliable_value,gain').order('day').range(de, ate)),
     ler<{ valuation: Base }[]>(db.from('profiles').select('valuation').eq('user_id', usuario)),
   ]);
   const ids = [...new Set(lancamentos.map(t => t.variant_id))];
