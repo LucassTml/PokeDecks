@@ -17,6 +17,10 @@ intervalo = 0.5
 [fontes.tcgcsv]
 intervalo = 0.4           # a fonte pede pelo menos 100 ms e no máximo 10 mil requisições/dia
 timeout = 60
+[fontes.tcgcsv_arquivo]   # arquivos diários de 4 MB: a fonte limita quem baixa muitos em sequência
+intervalo = 60
+timeout = 60
+tentativas = 2
 [fontes.yuyutei]
 intervalo = 4.0
 robots = true

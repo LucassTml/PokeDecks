@@ -28,6 +28,10 @@ class FonteIndisponivel(RuntimeError):
     """Falha temporária ou resposta inesperada."""
 
 
+class NaoEncontrado(FonteIndisponivel):
+    """O endereço não existe na fonte (HTTP 404)."""
+
+
 @dataclass(frozen=True)
 class Resposta:
     corpo: bytes
@@ -210,5 +214,5 @@ class Cliente:
         self.verificar_acesso(url)
         resposta = self._requisitar(url)
         if resposta.status != 200:
-            raise FonteIndisponivel(f"{self.fonte}: {url} respondeu HTTP {resposta.status}.")
+            raise (NaoEncontrado if resposta.status == 404 else FonteIndisponivel)(f"{self.fonte}: {url} respondeu HTTP {resposta.status}.")
         return resposta

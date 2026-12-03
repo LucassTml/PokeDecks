@@ -8,7 +8,7 @@ from ..adapters.tcgcsv import TcgCsv, agrupar_por_produto, horario_da_fonte, lei
 from ..adapters.yuyutei import YuyuTei, leitura as leitura_jp, ligar
 from ..banco import Cambio, Execucao, gravar_precos, reais
 from ..config import carregar
-from ..rede import Cliente, FonteIndisponivel
+from ..rede import Cliente, FonteBloqueada, FonteIndisponivel, NaoEncontrado
 
 
 def _variantes(conexao) -> dict[int, list[dict]]:
@@ -83,15 +83,19 @@ def _interessa(v: dict, dia: date, hoje: date, piso: float) -> bool:
 def historico(conexao, run: Execucao, *, limite: int | None = None) -> None:
     """Importa os arquivos diários ainda não lidos: um por semana desde o início e todos os dos últimos 30 dias."""
     cfg, hoje = carregar("coleta")["historico"], date.today()
-    fonte = TcgCsv(Cliente("tcgcsv", arquivar=False))
+    fonte = TcgCsv(Cliente("tcgcsv_arquivo", arquivar=False))
     cambio, produtos = Cambio(conexao), _variantes(conexao)
     lidos = {r["day"] for r in conexao.execute("select day from history_files")}
     for dia in [d for d in datas_do_historico(hoje) if d not in lidos][:limite]:
         try:
             por_produto = agrupar_por_produto(fonte.historico(dia), set(produtos))
-        except FonteIndisponivel:
+        except NaoEncontrado:
             run.somar("dias_sem_arquivo")
             continue
+        except (FonteIndisponivel, FonteBloqueada) as erro:
+            # Limite da fonte ou queda: para aqui e continua de onde parou na próxima execução.
+            run.parcial(f"Parou em {dia:%d/%m/%Y}: {erro}")
+            return
         precos = []
         for produto, opcoes in por_produto.items():
             for v in produtos[produto]:
