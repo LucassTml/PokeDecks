@@ -107,6 +107,7 @@ def variantes_e_precos(bruto: dict, carta: str) -> tuple[list[FichaVariante], li
 
 
 def montar_ficha(idioma: str, bruto: dict) -> FichaCarta:
+    # Algumas formas vêm como 384.1: valem como a espécie 384.
     raridade = bruto.get("rarity")
     if raridade in {"None", "Unknown", "Nenhum", "Nenhuma"}:
         raridade = None
@@ -115,7 +116,7 @@ def montar_ficha(idioma: str, bruto: dict) -> FichaCarta:
     return FichaCarta(id=carta, tcg_id=bruto["id"], nome=bruto["name"], numero=bruto["localId"], raridade=raridade,
                       categoria=bruto.get("category"), ilustrador=bruto.get("illustrator"),
                       imagem=f"{bruto['image']}" if bruto.get("image") else None, tipos=bruto.get("types") or [],
-                      dex=bruto.get("dexId") or [], variantes=variantes, precos=precos)
+                      dex=list(dict.fromkeys(int(n) for n in bruto.get("dexId") or [])), variantes=variantes, precos=precos)
 
 
 class TCGdex:

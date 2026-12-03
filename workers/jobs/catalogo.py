@@ -6,6 +6,8 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
+from pydantic import ValidationError
+
 from ..adapters.ptax import Ptax
 from ..adapters.tcgdex import TCGdex, ordem_numero, peso_raridade, principal
 from ..banco import Cambio, Execucao, gravar_precos
@@ -132,24 +134,26 @@ def fichas(conexao, run: Execucao, *, limite: int | None = None, colecoes: list[
     def ler(linha) -> FichaCarta | None:
         try:
             return fonte.buscar_ficha(linha["id"])
-        except FonteIndisponivel:
-            return None
+        except (FonteIndisponivel, ValidationError, KeyError):
+            return None             # uma ficha ruim não derruba o lote; fica para a próxima execução
 
     with ThreadPoolExecutor(int(os.getenv("TCGDEX_CONCURRENCY", "4"))) as grupo:
         pendentes: list = []
-        for ficha in grupo.map(ler, fila):
-            if ficha is None:
-                run.somar("sem_resposta")
-                continue
-            gravar_ficha(conexao, ficha)
-            run.somar("fichas")
-            pendentes.extend(ficha.precos)
-            if len(pendentes) >= 1000:
-                run.somar("precos", gravar_precos(conexao, pendentes, taxas))
-                pendentes.clear()
-        run.somar("precos", gravar_precos(conexao, pendentes, taxas))
+        try:
+            for ficha in grupo.map(ler, fila):
+                if ficha is None:
+                    run.somar("sem_resposta")
+                    continue
+                gravar_ficha(conexao, ficha)
+                run.somar("fichas")
+                pendentes.extend(ficha.precos)
+                if len(pendentes) >= 1000:
+                    run.somar("precos", gravar_precos(conexao, pendentes, taxas))
+                    pendentes.clear()
+        finally:
+            run.somar("precos", gravar_precos(conexao, pendentes, taxas))
     if run.contagens.get("sem_resposta"):
-        run.parcial(f"{run.contagens['sem_resposta']} fichas sem resposta da fonte.")
+        run.parcial(f"{run.contagens['sem_resposta']} fichas sem resposta válida da fonte.")
     semear_raridades(conexao)
     especies(conexao)
 
