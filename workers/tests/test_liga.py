@@ -1,11 +1,13 @@
 """`reais/` traz recortes de páginas reais; o resto é fixture sintética dos formatos de reserva."""
+from datetime import date
 from decimal import Decimal
 
 import httpx
 import pytest
 
-from workers.adapters.liga import (BASE, Candidato, Identidade, LayoutDesconhecido, Liga, corresponder, confere, ler_candidatos,
-                                   ler_pagina, url_busca, url_carta, variavel_js)
+from workers.adapters.liga import (BASE, Candidato, Identidade, LayoutDesconhecido, Liga, corresponder, confere, ler_candidatos, ler_colecao, ler_edicoes,
+                                   ler_pagina, ligar_colecao, ligar_edicoes, url_busca, url_carta, url_item,
+                                   variavel_js)
 
 from .conftest import AGORA, FIXTURES
 
@@ -35,11 +37,11 @@ def test_so_aprova_sozinho_o_par_identico_e_unico():
 
 
 def test_precos_rotulados_e_agregados_sem_inventar_campos():
-    [rotulos] = ler_pagina((PASTA / "labels.html").read_bytes(), AGORA).ofertas
+    rotulos = ler_pagina((PASTA / "labels.html").read_bytes(), AGORA).geral
     assert (rotulos.minimo, rotulos.medio, rotulos.maximo) == (Decimal("950.00"), Decimal("1100.30"), Decimal("1300.90"))
     assert rotulos.ofertas is None and rotulos.vendedores is None and rotulos.condicao == "unspecified"
     corpo = (PASTA / "aggregate.html").read_bytes()
-    [agregado] = ler_pagina(corpo, AGORA).ofertas
+    agregado = ler_pagina(corpo, AGORA).geral
     assert (agregado.minimo, agregado.maximo, agregado.ofertas, agregado.medio) == (Decimal("19.99"), Decimal("31.50"), 3, None)
     for invalido in (corpo.replace(b"BRL", b"USD"), corpo.replace(b"19.99", b"299.00"), b"<h1>Ops</h1>"):
         with pytest.raises(LayoutDesconhecido):
@@ -54,10 +56,54 @@ def test_pagina_real_separa_estado_e_idioma():
     nm = ofertas["NM"]
     assert (nm.minimo, nm.medio, nm.maximo, nm.ofertas, nm.vendedores) == (Decimal("2649.00"), Decimal("3256.43"), Decimal("5000.00"), 13, 11)
     assert ofertas["NM·EN"].ofertas == 7 and ofertas["D"].minimo == Decimal("1350.00")
-    assert {l.condicao for l in pagina.leituras("pt:x|holo")} == set(ofertas) and all(l.tipo == "pedido" for l in pagina.leituras("x"))
+    # O valor geral é o publicado pela Liga, o mesmo da página da coleção.
+    assert (pagina.geral.minimo, pagina.geral.medio, pagina.geral.maximo) == (Decimal("1350.00"), Decimal("2213.19"), Decimal("5000.00"))
+    assert {l.condicao for l in pagina.leituras("pt:x|holo")} == set(ofertas) | {"unspecified"}
+    assert {l.condicao for l in pagina.leituras("pt:x|reverse", principal=False)} == set(ofertas) and all(l.tipo == "pedido" for l in pagina.leituras("x"))
     # A mesma página não tem anúncio japonês nem de acabamento reverso: lista vazia, sem erro e sem preço inventado.
     assert ler_pagina(corpo, AGORA, idioma="ja").ofertas == []
     assert ler_pagina(corpo, AGORA, acabamento="reverse", unica=False).ofertas == []
+
+
+def test_edicoes_dao_o_codigo_das_colecoes():
+    edicoes = ler_edicoes((PASTA / "edicoes.html").read_bytes())
+    def colecao(chave, codigo, nome, ingles, dia):
+        return {"id": chave, "language": chave[:2], "tcg_id": codigo, "name": nome, "name_en": ingles, "release_date": dia}
+    casos = [colecao("pt:sv03.5", "sv03.5", "151", "151", date(2023, 9, 22)), colecao("ja:SV3a", "SV3a", "レイジングサーフ", None, date(2023, 9, 22)),
+             colecao("pt:falsa", "x", "Outra coleção", None, None), colecao("pt:velha", "y", "151", "151", date(1999, 1, 1))]
+    assert ligar_edicoes(edicoes, casos, 150) == {"pt:sv03.5": "MEW", "ja:SV3a": "sv3a"}
+    # Duas coleções disputando o mesmo código: nenhuma é ligada sozinha.
+    assert ligar_edicoes(edicoes, [casos[0], {**casos[0], "id": "pt:copia"}], 150) == {}
+    with pytest.raises(LayoutDesconhecido):
+        ler_edicoes(b"<html></html>")
+
+
+LIMITES = {"minimo_comparadas": 2, "numeracao_alinhada": 0.95}
+
+
+def carta(chave, numero, nome, ingles=None):
+    return {"id": chave, "language": chave[:2], "number": numero, "name": nome, "name_en": ingles}
+
+
+def test_pagina_da_colecao_confirma_vinculos_e_precos():
+    itens = ler_colecao((PASTA / "colecao-mew.html").read_bytes())
+    charizard = next(i for i in itens if i.numero == "199")
+    assert (charizard.nome, charizard.nome_pt, charizard.impresso, charizard.codigo) == ("Charizard ex", "Charizard ex", "199/165", "MEW")
+    assert (charizard.geral.minimo, charizard.geral.medio, charizard.geral.maximo) == (Decimal("1350.00"), Decimal("2213.19"), Decimal("5000.00"))
+    assert url_item(charizard) == url_carta("Charizard ex", "199", 165, "MEW")
+    ligadas = ligar_colecao(itens, [carta("pt:a", "199", "Charizard ex"), carta("pt:b", "001", "Bulbasaur"), carta("pt:c", "6", "Blastoise ex"),
+                                    carta("pt:d", "999", "Nada")], LIMITES)
+    assert ligadas["pt:a"][1] == ligadas["pt:b"][1] == 1 and ligadas["pt:c"][1] == 0.6 and "pt:d" not in ligadas
+
+
+def test_carta_japonesa_sem_nome_depende_da_numeracao_da_colecao():
+    itens = ler_colecao((PASTA / "colecao-mew.html").read_bytes())
+    base = [carta("ja:a", "199", "リザードンex", "Charizard"), carta("ja:b", "001", "フシギダネ", "Bulbasaur")]
+    treinador = carta("ja:t", "6", "トレーナー")
+    assert ligar_colecao(itens, [*base, treinador], LIMITES)["ja:t"][1] == 1
+    assert ligar_colecao(itens, [base[0], treinador], LIMITES)["ja:t"][1] == 0.8
+    with pytest.raises(LayoutDesconhecido):
+        ler_colecao(b"<html></html>")
 
 
 def test_so_confere_a_pagina_da_mesma_carta():

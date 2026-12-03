@@ -9,7 +9,7 @@ from pathlib import Path
 from psycopg.types.json import Json
 
 from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, confere, corresponder,
-                             ler_pagina, ligar_edicoes, url_carta, url_segura)
+                             ler_pagina, ligar_colecao, ligar_edicoes, url_carta, url_item, url_segura)
 from ..banco import Cambio, Execucao, RitmoBanco, execucao, gravar_precos, reais
 from ..config import carregar
 from ..modelos import Venda
@@ -17,7 +17,7 @@ from ..rede import Arquivo, Cliente, FonteBloqueada, FonteIndisponivel
 
 CARTA = """
     select v.id as variant_id, v.finish, c.id as card_id, c.name, c.name_en, c.number, c.language, s.tcg_id as set_code, s.official,
-           s.liga_code, m.status, m.url
+           s.liga_code, v.is_primary, m.status, m.url
     from card_variants alvo join card_variants v on v.card_id = alvo.card_id
     join cards c on c.id = v.card_id join sets s on s.id = c.set_id
     left join source_mappings m on m.variant_id = v.id and m.source = 'liga'
@@ -45,6 +45,12 @@ def gravar_vendas(conexao, variante: str, vendas: list[Venda]) -> int:
 def ler_variantes(html: bytes, quando, linhas: list[dict]) -> dict[str, PaginaLiga]:
     """Uma página traz todos os acabamentos da carta: cada variante recebe só os anúncios dela."""
     return {r["variant_id"]: ler_pagina(html, quando, idioma=r["language"], acabamento=r["finish"], unica=len(linhas) == 1) for r in linhas}
+
+
+def gravar_paginas(conexao, run: Execucao, paginas: dict[str, PaginaLiga], linhas: list[dict]) -> None:
+    principais = {r["variant_id"] for r in linhas if r["is_primary"]}
+    for v, pagina in paginas.items():
+        run.somar("precos", gravar_precos(conexao, pagina.leituras(v, principal=v in principais), Cambio(conexao)))
 
 
 def vincular(conexao, variante: str, status: str, confianca: float, url: str | None, motivo: str, candidatos: list[Candidato] = ()) -> None:
@@ -98,7 +104,7 @@ def processar(conexao, fonte: Liga, variante: str) -> tuple[str, dict]:
         vincular(conexao, r["variant_id"], "automatic", 1, url, "Página conferida: nome, coleção e número iguais.")
         conexao.execute("update source_mappings set checked_at = now(), url = coalesce(url, %s) where variant_id = %s and source = 'liga'",
                         (url, r["variant_id"]))
-        precos += paginas[r["variant_id"]].leituras(r["variant_id"])
+        precos += paginas[r["variant_id"]].leituras(r["variant_id"], principal=r["is_primary"])
     gravados = gravar_precos(conexao, precos, Cambio(conexao))
     return ("done" if precos else "no_price"), {"precos": gravados}
 
@@ -137,7 +143,7 @@ def liga(conexao, run: Execucao, *, prioritarias: bool = False, limite: int | No
         fonte = abrir_fonte(conexao)
         fonte.cliente.verificar_acesso(BASE)
         while time.monotonic() < fim:
-            situacao = atender_pedido(conexao, fonte)
+            situacao = rodizio(conexao, fonte)
             if situacao is None:
                 break
             run.somar(situacao)
@@ -145,6 +151,70 @@ def liga(conexao, run: Execucao, *, prioritarias: bool = False, limite: int | No
                 raise FonteBloqueada(fonte.cliente.bloqueio or "A Liga bloqueou a coleta.")
     finally:
         conexao.execute("select pg_advisory_unlock(hashtext('fila_liga'))")
+
+
+def proxima_colecao(conexao) -> dict | None:
+    """Coleção com código da Liga há mais tempo sem leitura; o recorte e as mais novas vêm primeiro."""
+    cfg = carregar("coleta")
+    recorte = [f"{idioma}:{codigo}" for idioma, codigos in cfg["recorte"].items() for codigo in codigos]
+    return conexao.execute("""
+        select id, liga_code from sets where liga_code is not null
+          and (liga_checked is null or liga_checked < now() - make_interval(hours => %s))
+        order by (id = any (%s)) desc, liga_checked nulls first, release_date desc nulls last limit 1""",
+        (cfg["rodizio"]["liga_colecao_horas"], recorte)).fetchone()
+
+
+def coletar_colecao(conexao, fonte: Liga, colecao: dict, run: Execucao) -> None:
+    """Uma página por coleção: confirma os vínculos e grava menor, médio e maior preço de todas as cartas."""
+    conexao.execute("update sets set liga_checked = now() where id = %s", (colecao["id"],))
+    itens, quando = fonte.buscar_colecao(colecao["liga_code"])
+    gravar_colecao(conexao, colecao["id"], colecao["liga_code"], itens, quando, run)
+
+
+def gravar_colecao(conexao, colecao: str, codigo: str, itens: list, quando, run: Execucao) -> None:
+    itens = [i for i in itens if i.codigo.casefold() == codigo.casefold()]
+    cartas = conexao.execute("""select c.id, c.name, c.name_en, c.number, c.language, array_agg(v.id) as variantes,
+                                max(v.id) filter (where v.is_primary) as principal
+                                from cards c join card_variants v on v.card_id = c.id where c.set_id = %s group by c.id""", (colecao,)).fetchall()
+    ligadas = ligar_colecao(itens, cartas, carregar("liga")["conferencia"])
+    vinculos, precos = [], []
+    for c in cartas:
+        item, confianca, motivo = ligadas.get(c["id"], (None, 0, "A carta não aparece na lista da coleção na Liga."))
+        certo = confianca == 1
+        for v in c["variantes"]:
+            vinculos.append((v, "automatic" if certo else "pending", confianca, item and url_item(item), motivo))
+        if certo and item.geral and c["principal"]:
+            precos.append(PaginaLiga(quando=quando, nome=item.nome, codigo=codigo, numero=item.numero, ofertas=[], geral=item.geral)
+                          .leituras(c["principal"])[0])
+    with conexao.transaction(), conexao.cursor() as cur:
+        cur.executemany("""
+            insert into source_mappings (variant_id, source, status, confidence, url, reason) values (%s, 'liga', %s, %s, %s, %s)
+            on conflict (variant_id, source) do update set status = excluded.status, confidence = excluded.confidence,
+              url = coalesce(excluded.url, source_mappings.url), reason = excluded.reason
+            where source_mappings.status = 'pending'""", vinculos)
+    run.somar("precos", gravar_precos(conexao, precos, Cambio(conexao)))
+    run.somar("colecoes")
+    run.somar("cartas", len(cartas))
+    run.somar("conferidas", sum(1 for _, confianca, _ in ligadas.values() if confianca == 1))
+    run.somar("pendentes", sum(1 for c in cartas if ligadas.get(c["id"], (None, 0))[1] != 1))
+
+
+def rodizio(conexao, fonte: Liga) -> str | None:
+    """Próximo trabalho da Liga: pedido de quem abriu a carta, depois uma coleção, depois o rodízio por carta."""
+    if conexao.execute("select 1 from collection_requests where status = 'queued' and source = 'liga' and priority = 0 limit 1").fetchone():
+        return atender_pedido(conexao, fonte)
+    colecao = proxima_colecao(conexao)
+    if not colecao:
+        return atender_pedido(conexao, fonte)
+    try:
+        with execucao(conexao, "liga_colecao") as run:
+            coletar_colecao(conexao, fonte, colecao, run)
+    except FonteBloqueada:
+        return "blocked"
+    except (FonteIndisponivel, ValueError):
+        return "failed"
+    metricas_da_colecao(conexao, colecao["id"])
+    return "collection"
 
 
 def atender_pedido(conexao, fonte: Liga) -> str | None:
@@ -182,9 +252,11 @@ def fila(conexao, *, uma_vez: bool = False, pausa: float = 2.0) -> None:
     conexao.execute("update collection_requests set status = 'queued' where status = 'running'")
     fonte = abrir_fonte(conexao)
     while True:
-        situacao = atender_pedido(conexao, fonte)
+        situacao = rodizio(conexao, fonte)
         if situacao == "blocked":
-            fonte = abrir_fonte(conexao)   # nova verificação só no próximo pedido, limitado pelo banco a 1 por hora
+            # Parou: só volta a tentar depois da pausa pedida na configuração.
+            time.sleep(0 if uma_vez else 60 * carregar("coleta")["rodizio"]["liga_pausa_bloqueio_minutos"])
+            fonte = abrir_fonte(conexao)
         if situacao == "done":
             metricas_da_variante(conexao)
         if situacao is None:
@@ -203,12 +275,19 @@ def metricas_da_variante(conexao) -> None:
             metricas(conexao, run, variantes=[ultimo["variant_id"]])
 
 
+def metricas_da_colecao(conexao, colecao: str) -> None:
+    from .metricas import metricas
+    variantes = [r["id"] for r in conexao.execute("""select v.id from card_variants v join cards c on c.id = v.card_id
+                                                     where c.set_id = %s and v.is_primary""", (colecao,)).fetchall()]
+    with execucao(conexao, "metricas_colecao") as run:
+        metricas(conexao, run, variantes=variantes)
+
+
 def liga_importar(conexao, run: Execucao, *, variante: str, arquivo: Path) -> None:
     """Processa uma página salva por você no navegador (Ctrl+S) com o mesmo parser do coletor."""
     quando = datetime.fromtimestamp(arquivo.stat().st_mtime, timezone.utc)
     linhas = conexao.execute(CARTA, (variante,)).fetchall()
-    for v, pagina in ler_variantes(arquivo.read_bytes(), quando, linhas).items():
-        run.somar("precos", gravar_precos(conexao, pagina.leituras(v), Cambio(conexao)))
+    gravar_paginas(conexao, run, ler_variantes(arquivo.read_bytes(), quando, linhas), linhas)
 
 
 def liga_reprocessar(conexao, run: Execucao, *, dia: str) -> None:
@@ -220,8 +299,7 @@ def liga_reprocessar(conexao, run: Execucao, *, dia: str) -> None:
             continue
         linhas = conexao.execute(CARTA, (vinculos[url],)).fetchall()
         try:
-            for v, pagina in ler_variantes(resposta.corpo, resposta.quando, linhas).items():
-                run.somar("precos", gravar_precos(conexao, pagina.leituras(v), Cambio(conexao)))
+            gravar_paginas(conexao, run, ler_variantes(resposta.corpo, resposta.quando, linhas), linhas)
         except LayoutDesconhecido:
             run.somar("sem_preco")
 

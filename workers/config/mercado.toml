@@ -36,6 +36,7 @@ rearme = true
 [fontes]                  # ordem de preferência para o preço principal da variante
 preferencia = ["liga", "tcgplayer", "cardmarket", "yuyutei"]
 validade_dias = 30
+anuncios_dias = 7         # validade dos anúncios por estado lidos na página da carta
 
 [equivalentes]            # sugestões de carta internacional para a japonesa (sempre revisadas)
 raridade_minima = 60

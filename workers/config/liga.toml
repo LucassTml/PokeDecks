@@ -5,6 +5,9 @@ variavel = "cards_editions"
 codigo = "code"
 numero = "num"
 edicao = "id"
+preco = "price"
+preco_geral = "0"         # valores publicados pela Liga, iguais aos da página da coleção
+preco_campos = ["p", "m", "g"]
 
 [ofertas]                 # anúncios de loja
 variavel = "cards_stock"
@@ -55,3 +58,17 @@ nome_en = "nameen"
 nome_pt = "namept"
 lancamento = "dtrelease"
 dias = 150                # distância máxima entre a data da Liga e a do catálogo
+
+[lista_cartas]            # página da coleção: todas as cartas com menor, médio e maior preço
+variavel = "cardsjson"
+codigo = "sSigla"
+nome = "nEN"
+nome_pt = "nPT"
+numero = "sN"
+menor = "p1a"
+medio = "p1b"
+maior = "p1c"
+
+[conferencia]             # quando a carta japonesa não tem nome em inglês, vale a numeração da coleção
+minimo_comparadas = 20
+numeracao_alinhada = 0.95

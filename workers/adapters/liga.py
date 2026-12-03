@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
+from html import unescape
 from typing import Any, Iterable, Literal
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
@@ -68,11 +69,23 @@ class PaginaLiga(Modelo):
     codigo: str
     numero: str
     ofertas: list[Oferta]
+    geral: Oferta | None = None      # valores publicados pela Liga, que somam estados e acabamentos
 
-    def leituras(self, variante: str) -> list[LeituraPreco]:
+    def leituras(self, variante: str, *, principal: bool = True) -> list[LeituraPreco]:
+        """O valor geral vai só para a variante principal; os anúncios por estado são de cada acabamento."""
         return [LeituraPreco(fonte="liga", variante=variante, quando=self.quando, moeda="BRL", minimo=o.minimo, medio=o.medio,
                              maximo=o.maximo, ofertas=o.ofertas, vendedores=o.vendedores, maior_vendedor=o.maior_vendedor,
-                             condicao=o.condicao) for o in self.ofertas]
+                             condicao=o.condicao) for o in [*([self.geral] if principal and self.geral else []), *self.ofertas]]
+
+
+class ItemColecao(Modelo):
+    """Uma linha da página da coleção: identidade e preços publicados pela Liga."""
+    nome: str
+    nome_pt: str
+    numero: str
+    codigo: str
+    impresso: str                    # como aparece no link: (199/165)
+    geral: Oferta | None
 
 
 def url_busca(nome: str) -> str:
@@ -85,14 +98,22 @@ def url_carta(nome: str, numero: str, oficial: int | None, codigo: str) -> str:
     return BASE + "?" + urlencode({"view": "cards/card", "card": impresso, "ed": codigo, "num": numero})
 
 
+def url_item(item: "ItemColecao") -> str:
+    return BASE + "?" + urlencode({"view": "cards/card", "card": f"{item.nome} ({item.impresso})", "ed": item.codigo, "num": item.numero})
+
+
+def url_colecao(codigo: str) -> str:
+    return f"{BASE}?{urlencode({'view': 'cards/search', 'card': f'ed={codigo}'})}"
+
+
 def url_segura(url: str) -> bool:
     partes = urlsplit(url)
     return partes.scheme == "https" and partes.netloc.lower() == "www.ligapokemon.com.br"
 
 
 def normalizar(valor: str) -> str:
-    aberto = unicodedata.normalize("NFKD", valor.casefold())
-    return "".join(c for c in aberto if c.isalnum() or c in "♀♂")
+    aberto = unicodedata.normalize("NFKD", valor.casefold().replace("♀", "female").replace("♂", "male"))
+    return "".join(c for c in aberto if c.isalnum())
 
 
 def _numero(valor: str) -> str:
@@ -232,6 +253,16 @@ def _resumir(condicao: str, anuncios: list[tuple[Decimal, str]]) -> Oferta:
                   vendedores=len(por_vendedor), maior_vendedor=max(por_vendedor.values()) / len(precos))
 
 
+def _publicado(menor: object, medio: object, maior: object) -> Oferta | None:
+    """Menor, médio e maior preço divulgados pela Liga. Valores fora de ordem são descartados."""
+    valores = [_decimal(menor), _decimal(medio), _decimal(maior)]
+    presentes = [v for v in valores if v]
+    if not valores[0] and not valores[1] or presentes != sorted(presentes):
+        return None
+    return Oferta(condicao="unspecified", minimo=valores[0] or None, medio=valores[1] or None, maximo=valores[2] or None,
+                  ofertas=None, vendedores=None, maior_vendedor=None)
+
+
 def _ofertas(texto: str, edicao: dict, idioma: str, acabamento: str, unica: bool) -> list[Oferta] | None:
     """Anúncios da impressão certa, por estado. None se a página não traz a lista de anúncios."""
     cfg = carregar("liga")
@@ -276,9 +307,12 @@ def ler_pagina(html: bytes, quando: datetime, *, idioma: str = "pt", acabamento:
             raise LayoutDesconhecido("A página não diz qual impressão está aberta.")
         ofertas = _ofertas(texto, edicao, idioma, acabamento, unica)
         if ofertas is not None:
+            publicado = edicao.get(cfg["edicoes"]["preco"])
+            publicado = publicado.get(cfg["edicoes"]["preco_geral"]) if isinstance(publicado, dict) else None
+            geral = _publicado(*(publicado.get(k) for k in cfg["edicoes"]["preco_campos"])) if isinstance(publicado, dict) else None
             # Página lida por inteiro e sem anúncio do idioma/acabamento: lista vazia é um resultado válido.
             return PaginaLiga(quando=quando, nome=nome, codigo=str(edicao[cfg["edicoes"]["codigo"]]),
-                              numero=str(edicao[cfg["edicoes"]["numero"]]), ofertas=ofertas)
+                              numero=str(edicao[cfg["edicoes"]["numero"]]), ofertas=ofertas, geral=geral)
     menor, medio, maior = _rotulados(sopa)
     quantidade = None
     if not any((menor, medio, maior)):
@@ -288,13 +322,62 @@ def ler_pagina(html: bytes, quando: datetime, *, idioma: str = "pt", acabamento:
         raise LayoutDesconhecido("Sem preço de anúncio em reais identificável para este produto.")
     # Reserva: a página só traz preços gerais, sem separar estado e idioma.
     geral = Oferta(condicao="unspecified", minimo=menor, medio=medio, maximo=maior, ofertas=quantidade, vendedores=None, maior_vendedor=None)
-    return PaginaLiga(quando=quando, nome=nome, codigo="", numero=numero, ofertas=[geral])
+    return PaginaLiga(quando=quando, nome=nome, codigo="", numero=numero, ofertas=[], geral=geral)
 
 
 def confere(pagina: PaginaLiga, nomes: Iterable[str | None], codigo: str | None, numero: str) -> bool:
     """A página aberta é mesmo a da carta: coleção, número e nome (PT ou EN) iguais."""
     return bool(codigo) and normalizar(pagina.codigo) == normalizar(codigo or "") and _numero(pagina.numero) == _numero(numero) \
         and normalizar(pagina.nome) in {normalizar(n) for n in nomes if n}
+
+
+def ler_colecao(html: bytes) -> list[ItemColecao]:
+    """Todas as cartas de uma coleção, com os preços publicados, numa página só."""
+    campo, itens = carregar("liga")["lista_cartas"], []
+    lista = variavel_js(html.decode("utf-8", errors="replace"), campo["variavel"])
+    if not isinstance(lista, list):
+        raise LayoutDesconhecido("A página da coleção mudou de formato.")
+    for item in (i for i in lista if isinstance(i, dict)):
+        achado = re.fullmatch(r"(.+?)\s*\(#?([^()]+)\)", str(item.get(campo["nome"]) or "").strip())
+        numero = str(item.get(campo["numero"]) or "").strip()
+        if achado and numero:
+            itens.append(ItemColecao(
+                nome=unescape(achado.group(1)), nome_pt=unescape(str(item.get(campo["nome_pt"]) or "")).strip(), numero=numero,
+                codigo=str(item.get(campo["codigo"]) or ""), impresso=achado.group(2),
+                geral=_publicado(item.get(campo["menor"]), item.get(campo["medio"]), item.get(campo["maior"]))))
+    return itens
+
+
+def ligar_colecao(itens: list[ItemColecao], cartas: list[dict], limites: dict) -> dict[str, tuple[ItemColecao, float, str]]:
+    """Carta -> (item, confiança, motivo). Confiança 1 só com coleção, número e nome conferidos."""
+    por_numero: dict[str, list[ItemColecao]] = {}
+    for item in itens:
+        por_numero.setdefault(_numero(item.numero), []).append(item)
+    ligadas, sem_nome, comparadas = {}, {}, 0
+    for c in cartas:
+        achados = por_numero.get(_numero(c["number"]), [])
+        nomes = {normalizar(n) for n in (c["name"], c["name_en"]) if n}
+        if c["language"] == "ja":
+            # A carta japonesa só traz o nome da espécie: basta que ele abra o nome da Liga.
+            especie = normalizar(c["name_en"] or "")
+            if not especie:
+                if len(achados) == 1:
+                    sem_nome[c["id"]] = achados[0]
+                continue
+            comparadas += 1
+            iguais = [i for i in achados if especie in normalizar(i.nome)]
+        else:
+            comparadas += 1
+            iguais = [i for i in achados if nomes & {normalizar(i.nome), normalizar(i.nome_pt)}]
+        if len(iguais) == 1:
+            ligadas[c["id"]] = (iguais[0], 1.0, "Coleção, número e nome iguais na lista da Liga.")
+        elif len(achados) == 1:
+            ligadas[c["id"]] = (achados[0], 0.6, f"Número igual, mas a Liga chama de {achados[0].nome}.")
+    exatas = sum(1 for _, confianca, _ in ligadas.values() if confianca == 1)
+    alinhada = comparadas >= limites["minimo_comparadas"] and exatas / comparadas >= limites["numeracao_alinhada"]
+    for chave, item in sem_nome.items():
+        ligadas[chave] = (item, 1.0 if alinhada else 0.8, f"Número igual; numeração da coleção conferida em {exatas} de {comparadas} cartas.")
+    return ligadas
 
 
 class Edicao(Modelo):
@@ -310,11 +393,13 @@ def ler_edicoes(html: bytes) -> list[Edicao]:
     if not isinstance(grupos, dict):
         raise LayoutDesconhecido("A página de edições mudou de formato.")
     campo, vistas = carregar("liga")["lista_edicoes"], {}
-    for item in (e for grupo in grupos.values() if isinstance(grupo, list) for e in grupo if isinstance(e, dict)):
+    principais = [e for e in grupos.get("main") or [] if isinstance(e, dict)]
+    auxiliares = [e for grupo in (grupos.get("aux") or {}).values() for e in grupo if isinstance(e, dict)]
+    for item in principais + auxiliares:
         codigo = str(item.get(campo["codigo"]) or "").strip()
         dia = str(item.get(campo["lancamento"]) or "")[:10]
         if codigo:
-            vistas[codigo] = Edicao(codigo=codigo, nome_en=str(item.get(campo["nome_en"]) or "").strip(), nome_pt=str(item.get(campo["nome_pt"]) or "").strip(),
+            vistas[codigo] = Edicao(codigo=codigo, nome_en=unescape(str(item.get(campo["nome_en"]) or "")).strip(), nome_pt=unescape(str(item.get(campo["nome_pt"]) or "")).strip(),
                                     lancamento=date.fromisoformat(dia) if re.fullmatch(r"(19|20)\d\d-\d\d-\d\d", dia) else None)
     return list(vistas.values())
 
@@ -353,6 +438,10 @@ class Liga:
 
     def buscar_edicoes(self) -> list[Edicao]:
         return ler_edicoes(self.cliente.get(URL_EDICOES).corpo)
+
+    def buscar_colecao(self, codigo: str) -> tuple[list[ItemColecao], datetime]:
+        resposta = self.cliente.get(url_colecao(codigo))
+        return ler_colecao(resposta.corpo), resposta.quando
 
     def buscar_pagina(self, url: str, **carta) -> PaginaLiga:
         if not url_segura(url) or parse_qs(urlsplit(url).query).get("view") != ["cards/card"]:
