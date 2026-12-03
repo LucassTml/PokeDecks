@@ -32,6 +32,8 @@ class Sinais:
     maior_vendedor: float | None = None
     vendas_30: int | None = None
     mediana_vendas: float | None = None
+    vendas_3m: int | None = None          # piso da faixa publicada; vale quando não há lista de vendas
+    media_vendas_3m: float | None = None
     preco_7_dias: float | None = None
     internacional: float | None = None
 
@@ -75,17 +77,21 @@ def avaliar(s: Sinais) -> Selo:
             aplicar("recente", f"Coleção lançada há {idade} dias: preços ainda podem cair")
 
     # Liquidez: pouca venda com muito anúncio aberto
-    if s.vendas_30 is None or s.ofertas is None:
+    if s.ofertas is None or (s.vendas_30 is None and s.vendas_3m is None):
         desligados.append("liquidez")
+    elif s.vendas_30 is None:
+        if s.vendas_3m < lim["vendas_3m_minimas"] and s.ofertas >= lim["muitas_ofertas"]:
+            aplicar("liquidez", f"Pouca venda (menos de {lim['vendas_3m_minimas']} em 3 meses, {s.ofertas} ofertas): o preço anunciado pode não ser o preço real")
     elif s.vendas_30 < lim["vendas_minimas"] and s.ofertas >= lim["muitas_ofertas"]:
         vendas = "nenhuma venda" if s.vendas_30 == 0 else f"só {s.vendas_30} venda{'s' if s.vendas_30 > 1 else ''}"
         aplicar("liquidez", f"Pouca venda ({vendas} em 30 dias, {s.ofertas} ofertas): o preço anunciado pode não ser o preço real")
 
     # Pedido muito acima do vendido
-    if s.mediana_vendas is None:
+    vendido = s.mediana_vendas or s.media_vendas_3m
+    if vendido is None:
         desligados.append("pedido_vendido")
-    elif s.preco / s.mediana_vendas > lim["pedido_vendido"]:
-        aplicar("pedido_vendido", f"Anúncios bem acima das vendas reais ({_vezes(s.preco / s.mediana_vendas)})")
+    elif s.preco / vendido > lim["pedido_vendido"]:
+        aplicar("pedido_vendido", f"Anúncios bem acima das vendas reais ({_vezes(s.preco / vendido)})")
 
     # Dispersão: distância entre extremos ou coeficiente de variação
     cv = pstdev(s.anuncios) / mean(s.anuncios) if s.anuncios and len(s.anuncios) >= 3 else None
@@ -95,9 +101,11 @@ def avaliar(s: Sinais) -> Selo:
         aplicar("dispersao", "Preços muito espalhados entre vendedores")
 
     # Salto sem volume
-    if s.preco_7_dias is None or s.vendas_30 is None:
+    poucas = s.vendas_30 < lim["vendas_minimas"] if s.vendas_30 is not None else \
+        None if s.vendas_3m is None else s.vendas_3m < lim["vendas_3m_minimas"]
+    if s.preco_7_dias is None or poucas is None:
         desligados.append("salto")
-    elif s.preco / s.preco_7_dias > lim["salto"] and s.vendas_30 < lim["vendas_minimas"]:
+    elif s.preco / s.preco_7_dias > lim["salto"] and poucas:
         aplicar("salto", f"Subida brusca de {round((s.preco / s.preco_7_dias - 1) * 100)}% em 7 dias com pouquíssimas vendas")
 
     # Vendedores concentrados

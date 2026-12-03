@@ -8,6 +8,7 @@ nova_dias = 30
 recente_dias = 60
 desatualizado_horas = 48
 vendas_minimas = 3
+vendas_3m_minimas = 5     # usado quando a fonte publica só o total de 3 meses
 muitas_ofertas = 8
 pedido_vendido = 1.5
 dispersao = 3.0

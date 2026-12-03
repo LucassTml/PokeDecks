@@ -50,6 +50,23 @@ def test_dado_ausente_desliga_o_sinal_e_avisa_avaliacao_parcial():
     assert {"vendas concluídas", "preço pedido x vendido", "volume na variação de preço", "vendedores"} == set(s.desligados)
 
 
+def test_resumo_de_tres_meses_liga_os_sinais_de_venda():
+    sem_lista = dict(vendas_30=None, mediana_vendas=None)
+    s = selo(**sem_lista, vendas_3m=10, media_vendas_3m=95.0)
+    assert s.score == 100 and not s.parcial
+    assert "menos de 5 em 3 meses" in selo(**sem_lista, vendas_3m=1, media_vendas_3m=95.0).motivos[0]
+    assert "acima das vendas reais (1,7×)" in selo(**sem_lista, vendas_3m=10, media_vendas_3m=60.0).motivos[0]
+    assert "Subida brusca" in selo(**sem_lista, vendas_3m=1, media_vendas_3m=95.0, preco_7_dias=70.0, ofertas=4).motivos[0]
+
+
+def test_preco_justo_com_resumo_de_tres_meses():
+    assert (preco_justo([], 40.0, (100.0, 10)).valor, preco_justo([], 40.0, (100.0, 10)).metodo) == (100.0, "vendas_3m")
+    misto = preco_justo([], 40.0, (100.0, 1))
+    assert misto.metodo == "misto_3m" and misto.valor == 60.0        # 1/3 das vendas e 2/3 do internacional
+    # Havendo venda por venda, o resumo não entra.
+    assert preco_justo([(1, 80.0, 5)], 40.0, (100.0, 10)).metodo == "vendas"
+
+
 def test_historico_curto_nunca_fica_verde_e_soma_de_sinais_vira_vermelho():
     assert selo(leituras=2).nivel == "Atenção"
     s = selo(lancamento=AGORA.date(), vendas_30=0, mediana_vendas=50.0, capturado=AGORA - timedelta(days=4))

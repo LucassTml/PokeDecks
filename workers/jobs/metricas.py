@@ -70,6 +70,11 @@ def _metricas_do_lote(conexao, run: Execucao, lote: list[str], agora: datetime, 
         select distinct on (variant_id) variant_id, min_brl, max_brl, offers, sellers, top_seller_share, captured_at from price_snapshots
         where variant_id = any (%s) and source = 'liga' and condition = 'NM' and captured_at > now() - make_interval(days => %s)
         order by variant_id, captured_at desc""", (lote, cfg["fontes"]["anuncios_dias"])).fetchall()}
+    resumos = {r["variant_id"]: r for r in conexao.execute("""
+        select distinct on (variant_id) variant_id, brl, min_brl, offers, captured_at from price_snapshots
+        where variant_id = any (%s) and source = 'liga' and kind = 'vendido' and condition = 'unspecified'
+          and captured_at > now() - make_interval(days => %s)
+        order by variant_id, captured_at desc""", (lote, cfg["fontes"]["vendidos_dias"])).fetchall()}
     leituras = {(r["variant_id"], r["source"]): r["n"] for r in conexao.execute("""
         select variant_id, source, count(distinct captured_at::date) as n from price_snapshots where variant_id = any (%s)
           and condition = 'unspecified' group by 1, 2""", (lote,)).fetchall()}
@@ -102,15 +107,17 @@ def _metricas_do_lote(conexao, run: Execucao, lote: list[str], agora: datetime, 
         lista_vendas = vendas.get(variante)
         ultimas = [v for v in lista_vendas or [] if v["sold_at"] > agora - timedelta(days=30)]
         vendas_30 = sum(v["quantity"] for v in ultimas) if lista_vendas else None
+        resumo = resumos.get(variante) if fonte == "liga" else None
         selo = avaliar(Sinais(
             preco=float(atual["brl"]), capturado=atual["captured_at"], agora=agora, leituras=leituras.get((variante, fonte), 0),
             fonte=fonte, lancamento=lancamentos.get(variante), minimo=_f(detalhe and detalhe["min_brl"]),
             maximo=_f(detalhe and detalhe["max_brl"]), ofertas=detalhe and detalhe["offers"], vendedores=detalhe and detalhe["sellers"],
             maior_vendedor=_f(detalhe and detalhe["top_seller_share"]), vendas_30=vendas_30,
             mediana_vendas=median(float(v["brl"]) for v in ultimas) if ultimas else None,
+            vendas_3m=resumo and resumo["offers"], media_vendas_3m=_f(resumo and resumo["brl"]),
             preco_7_dias=_na_data(serie, hoje - timedelta(days=7), 4), internacional=internacional))
         justo = preco_justo([((agora - v["sold_at"]).total_seconds() / 86400, float(v["brl"]), v["quantity"]) for v in lista_vendas or []],
-                            internacional)
+                            internacional, resumo and (float(resumo["brl"]), resumo["offers"]))
         liga, japao = por_fonte.get("liga"), por_fonte.get("yuyutei")
         retratos.append((
             variante, fonte, atual["kind"], atual["brl"], atual["min_brl"], atual["max_brl"], atual["captured_at"],
@@ -118,7 +125,8 @@ def _metricas_do_lote(conexao, run: Execucao, lote: list[str], agora: datetime, 
             liga and liga["min_brl"], liga and liga["brl"], internacional, japao and japao["brl"], justo and justo.valor,
             justo and justo.metodo, selo.score, selo.nivel, Json(selo.motivos), selo.parcial,
             median(recentes) if recentes else None, vendas_30, variante in anuncios and anuncios[variante]["min_brl"] or None,
-            variante in anuncios and anuncios[variante]["captured_at"] or None))
+            variante in anuncios and anuncios[variante]["captured_at"] or None,
+            *((resumo["brl"], resumo["min_brl"], resumo["offers"], resumo["captured_at"]) if resumo else (None,) * 4)))
         if justo:
             justos.append((variante, hoje, justo.valor, justo.metodo, justo.vendas))
         antigo = selos_antigos.get(variante)
@@ -130,15 +138,17 @@ def _metricas_do_lote(conexao, run: Execucao, lote: list[str], agora: datetime, 
         cur.executemany("""
             insert into variant_market (variant_id, source, kind, price_brl, min_brl, max_brl, captured_at, change_7, change_30, sparkline,
               liga_min_brl, liga_avg_brl, international_brl, japan_brl, fair_brl, fair_method, score, level, reasons, partial, median_30, sales_30,
-              liga_nm_min_brl, liga_nm_at)
-            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+              liga_nm_min_brl, liga_nm_at, sold_90_avg_brl, sold_90_min_brl, sold_90_units, sold_90_at)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             on conflict (variant_id) do update set source = excluded.source, kind = excluded.kind, price_brl = excluded.price_brl,
               min_brl = excluded.min_brl, max_brl = excluded.max_brl, captured_at = excluded.captured_at, change_7 = excluded.change_7,
               change_30 = excluded.change_30, sparkline = excluded.sparkline, liga_min_brl = excluded.liga_min_brl,
               liga_avg_brl = excluded.liga_avg_brl, international_brl = excluded.international_brl, japan_brl = excluded.japan_brl,
               fair_brl = excluded.fair_brl, fair_method = excluded.fair_method, score = excluded.score, level = excluded.level,
               reasons = excluded.reasons, partial = excluded.partial, median_30 = excluded.median_30, sales_30 = excluded.sales_30,
-              liga_nm_min_brl = excluded.liga_nm_min_brl, liga_nm_at = excluded.liga_nm_at, updated_at = now()""", retratos)
+              liga_nm_min_brl = excluded.liga_nm_min_brl, liga_nm_at = excluded.liga_nm_at,
+              sold_90_avg_brl = excluded.sold_90_avg_brl, sold_90_min_brl = excluded.sold_90_min_brl,
+              sold_90_units = excluded.sold_90_units, sold_90_at = excluded.sold_90_at, updated_at = now()""", retratos)
         cur.executemany("""insert into fair_prices (variant_id, day, brl, method, sales_used) values (%s, %s, %s, %s, %s)
             on conflict (variant_id, day) do update set brl = excluded.brl, method = excluded.method, sales_used = excluded.sales_used""", justos)
         cur.executemany("""insert into reliability_scores (variant_id, source, day, score, level, reasons, disabled, partial)
@@ -158,12 +168,17 @@ def oportunidades(conexao, run: Execucao) -> None:
                          where p.variant_id = m.variant_id and p.source = m.source) as leituras
             from variant_market m where m.level <> 'Não confiável' and m.score >= %s and m.price_brl >= %s""",
             (compra["score_minimo"], compra["preco_minimo"])).fetchall():
-        justo, menor = _f(r["fair_brl"]), _f(r["liga_nm_min_brl"])
-        if menor and justo and menor >= compra["preco_minimo"] and (r["sales_30"] or 0) >= minimo_vendas:
+        justo, menor, liquidez = _f(r["fair_brl"]), _f(r["liga_nm_min_brl"]), None
+        if (r["sales_30"] or 0) >= minimo_vendas:
+            liquidez = f"{r['sales_30']} vendas em 30 dias"
+        elif (r["sold_90_units"] or 0) >= compra["vendas_3m_minimas"]:
+            # A média vendida pode incluir carta graduada: vale o menor entre ela e a média anunciada.
+            liquidez, justo = f"mais de {r['sold_90_units']} vendas em 3 meses", justo and min(justo, _f(r["liga_avg_brl"]) or justo)
+        if menor and justo and liquidez and menor >= compra["preco_minimo"]:
             desconto = 1 - menor / justo
             if desconto >= compra["desconto_minimo"]:
                 linhas.append((r["variant_id"], "compra", "liga", menor, justo, desconto,
-                               f"Menor preço quase nova na Liga {desconto:.0%} abaixo do preço justo, com {r['sales_30']} vendas em 30 dias"))
+                               f"Menor preço quase nova na Liga {desconto:.0%} abaixo do preço justo, com {liquidez}"))
         preco, referencia = _f(r["price_brl"]), _f(r["median_30"])
         if r["source"] != "liga" and referencia and r["leituras"] >= compra["leituras_minimas"]:
             desconto = 1 - preco / referencia

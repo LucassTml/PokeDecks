@@ -8,6 +8,7 @@ desconto_minimo = 0.15
 preco_minimo = 10.0
 score_minimo = 45
 leituras_minimas = 3
+vendas_3m_minimas = 10    # liquidez mínima quando a fonte publica só o total de 3 meses
 
 [importacao]              # estimativas editáveis do custo de trazer a carta
 frete_fixo_brl = 25.0
@@ -36,6 +37,7 @@ rearme = true
 [fontes]                  # ordem de preferência para o preço principal da variante
 preferencia = ["liga", "tcgplayer", "cardmarket", "yuyutei"]
 validade_dias = 30
+vendidos_dias = 30        # validade do resumo de vendas de 3 meses
 anuncios_dias = 7         # validade dos anúncios por estado lidos na página da carta
 
 [equivalentes]            # sugestões de carta internacional para a japonesa (sempre revisadas)

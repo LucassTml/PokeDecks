@@ -70,12 +70,16 @@ class PaginaLiga(Modelo):
     numero: str
     ofertas: list[Oferta]
     geral: Oferta | None = None      # valores publicados pela Liga, que somam estados e acabamentos
+    vendidas: Oferta | None = None   # resumo publicado das vendas dos últimos 3 meses; `ofertas` é o piso de unidades
 
     def leituras(self, variante: str, *, principal: bool = True) -> list[LeituraPreco]:
         """O valor geral vai só para a variante principal; os anúncios por estado são de cada acabamento."""
+        itens = [("pedido", o) for o in self.ofertas]
+        if principal:
+            itens = [*([("pedido", self.geral)] if self.geral else []), *([("vendido", self.vendidas)] if self.vendidas else []), *itens]
         return [LeituraPreco(fonte="liga", variante=variante, quando=self.quando, moeda="BRL", minimo=o.minimo, medio=o.medio,
                              maximo=o.maximo, ofertas=o.ofertas, vendedores=o.vendedores, maior_vendedor=o.maior_vendedor,
-                             condicao=o.condicao) for o in [*([self.geral] if principal and self.geral else []), *self.ofertas]]
+                             condicao=o.condicao, tipo=tipo) for tipo, o in itens]
 
 
 class ItemColecao(Modelo):
@@ -263,6 +267,19 @@ def _publicado(menor: object, medio: object, maior: object) -> Oferta | None:
                   ofertas=None, vendedores=None, maior_vendedor=None)
 
 
+def _vendidas(resumo: object) -> Oferta | None:
+    """Resumo público das vendas de 3 meses. A Liga publica só a faixa de unidades: guarda-se o piso dela."""
+    campo = carregar("liga")["vendas"]
+    if not isinstance(resumo, dict):
+        return None
+    valores = _publicado(*(resumo.get(k) for k in campo["campos"]))
+    faixa = _inteiro(resumo.get(campo["quantidade"]))
+    if not valores or not valores.medio:
+        return None
+    piso = campo["faixas"][faixa] if faixa is not None and faixa < len(campo["faixas"]) else 1
+    return valores.model_copy(update={"ofertas": piso})
+
+
 def _ofertas(texto: str, edicao: dict, idioma: str, acabamento: str, unica: bool) -> list[Oferta] | None:
     """Anúncios da impressão certa, por estado. None se a página não traz a lista de anúncios."""
     cfg = carregar("liga")
@@ -312,7 +329,8 @@ def ler_pagina(html: bytes, quando: datetime, *, idioma: str = "pt", acabamento:
             geral = _publicado(*(publicado.get(k) for k in cfg["edicoes"]["preco_campos"])) if isinstance(publicado, dict) else None
             # Página lida por inteiro e sem anúncio do idioma/acabamento: lista vazia é um resultado válido.
             return PaginaLiga(quando=quando, nome=nome, codigo=str(edicao[cfg["edicoes"]["codigo"]]),
-                              numero=str(edicao[cfg["edicoes"]["numero"]]), ofertas=ofertas, geral=geral)
+                              numero=str(edicao[cfg["edicoes"]["numero"]]), ofertas=ofertas, geral=geral,
+                              vendidas=_vendidas(edicao.get(cfg["vendas"]["campo"])))
     menor, medio, maior = _rotulados(sopa)
     quantidade = None
     if not any((menor, medio, maior)):

@@ -59,7 +59,11 @@ def test_pagina_real_separa_estado_e_idioma():
     # O valor geral é o publicado pela Liga, o mesmo da página da coleção.
     assert (pagina.geral.minimo, pagina.geral.medio, pagina.geral.maximo) == (Decimal("1350.00"), Decimal("2213.19"), Decimal("5000.00"))
     assert {l.condicao for l in pagina.leituras("pt:x|holo")} == set(ofertas) | {"unspecified"}
-    assert {l.condicao for l in pagina.leituras("pt:x|reverse", principal=False)} == set(ofertas) and all(l.tipo == "pedido" for l in pagina.leituras("x"))
+    assert {l.condicao for l in pagina.leituras("pt:x|reverse", principal=False)} == set(ofertas)
+    # O resumo de vendas de 3 meses vira preço vendido, separado do preço pedido.
+    vendido = [l for l in pagina.leituras("x") if l.tipo == "vendido"]
+    assert [(l.minimo, l.medio, l.maximo, l.ofertas) for l in vendido] == [(Decimal("1399.9"), Decimal("2548.86"), Decimal("8999.9"), 10)]
+    assert not [l for l in pagina.leituras("x", principal=False) if l.tipo == "vendido"]
     # A mesma página não tem anúncio japonês nem de acabamento reverso: lista vazia, sem erro e sem preço inventado.
     assert ler_pagina(corpo, AGORA, idioma="ja").ofertas == []
     assert ler_pagina(corpo, AGORA, acabamento="reverse", unica=False).ofertas == []

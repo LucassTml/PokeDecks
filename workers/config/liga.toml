@@ -9,6 +9,12 @@ preco = "price"
 preco_geral = "0"         # valores publicados pela Liga, iguais aos da página da coleção
 preco_campos = ["p", "m", "g"]
 
+[vendas]                  # resumo público das vendas dos últimos 3 meses, dentro da impressão
+campo = "ls"
+campos = ["p", "m", "g"]
+quantidade = "q"          # código da faixa: posição na lista abaixo ("mais de N unidades"); fora dela, menos de 5
+faixas = [5, 10, 20, 30, 40, 50, 100, 250, 500, 750, 1000, 1500, 2000, 2500, 5000, 10000, 25000, 50000, 100000]
+
 [ofertas]                 # anúncios de loja
 variavel = "cards_stock"
 preco = "precoFinal"
