@@ -1,0 +1,130 @@
+'use client';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useMemo, useState } from 'react';
+import { ExternalLink, GitCompareArrows } from 'lucide-react';
+import { expectativa, type PontoCurva } from '../../lib/analise';
+import { carregarCarta, type DadosCarta } from '../../lib/dados';
+import { acabamento, brl, buscaLiga, condicao, data, dataHora, FONTES, IDIOMAS, num, numeroImpresso, pct, raridade, TIPOS_PRECO, urlCarta, urlColecao } from '../../lib/formato';
+import { Ajuda } from '../Ajuda';
+import { CartaImagem } from '../CartaImagem';
+import { Atualizado } from '../Tempo';
+import { botao, Metrica, Selo, Titulo, Variacao } from '../ui';
+import { Acoes } from './Acoes';
+import { ColetaLiga } from './ColetaLiga';
+import { Explicacao } from './Explicacao';
+import { GraficoPreco } from './GraficoPreco';
+import { MypPreco, vinculoMypValido } from './MypPreco';
+import { Comparacao, TabelaFontes } from './Tabelas';
+
+export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta; curva: PontoCurva[]; hoje: string; ia: boolean }) {
+  const [dados, setDados] = useState(inicial);
+  const { carta, variantes } = dados;
+  const pedida = useSearchParams().get('v');
+  const variante = variantes.find(v => v.finish === pedida) ?? variantes[0];
+  const id = variante?.id ?? '';
+  const recarregar = useCallback(() => { void carregarCarta(carta.id).then(d => { if (d) setDados(d); }); }, [carta.id]);
+  const meu = useMemo(() => {
+    const desta = <T extends { variant_id: string }>(l: T[]) => l.filter(x => x.variant_id === id);
+    return {
+      mercado: dados.mercado.find(m => m.variant_id === id), precos: desta(dados.precos), historico: desta(dados.historico), volume: desta(dados.volume),
+      vendas: desta(dados.vendas), selos: desta(dados.selos), vinculos: desta(dados.vinculos),
+    };
+  }, [dados, id]);
+  const m = meu.mercado;
+  const vinculoLiga = meu.vinculos.find(v => v.source === 'liga')?.url;
+  const myp = meu.vinculos.find(v => v.source === 'myp_cards' && vinculoMypValido(v.external_id, v.url));
+  const espera = expectativa(curva, carta.release_date, hoje);
+  const trocas = meu.selos.filter((s, i) => meu.selos[i + 1]?.level !== s.level);
+  const justo = dados.justo?.variant_id === id ? dados.justo : null;
+  const emIngles = carta.language === 'pt' && m && ['tcgplayer', 'cardmarket'].includes(m.source);
+
+  return (
+    <div className="page">
+      <nav aria-label="Caminho" className="fine mb-4 flex flex-wrap gap-1.5"><Link className="hover:text-ink" href="/colecoes">Coleções</Link><span aria-hidden>/</span><Link className="hover:text-ink" href={urlColecao(carta.set_id)}>{carta.set_name}</Link><span aria-hidden>/</span><span className="text-ink-2">{carta.number}</span></nav>
+      <div className="grid gap-6 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10">
+        <div className="mx-auto w-full max-w-64 md:max-w-none">
+          <div className="md:sticky md:top-24"><CartaImagem base={carta.image} nome={carta.name} tamanho="high" prioridade /></div>
+        </div>
+        <div className="flex min-w-0 flex-col gap-5">
+          <div>
+            <h1 className="h1">{carta.name}</h1>
+            <p className="sub mt-1">{carta.name_en && carta.name_en !== carta.name ? `${carta.name_en} · ` : ''}{carta.set_name} · {numeroImpresso(carta.number, carta.official)} · {IDIOMAS[carta.language]}</p>
+          </div>
+          {variantes.length > 1 && (
+            <div role="group" aria-label="Variantes" className="flex flex-wrap gap-2">
+              {variantes.map(v => <Link key={v.id} href={urlCarta(carta.id, v.id)} replace scroll={false} aria-current={v.id === id ? 'true' : undefined} className={`chip ${v.id === id ? '!border-accent !bg-accent-soft !text-accent' : ''}`}>{acabamento(v.finish)}</Link>)}
+            </div>
+          )}
+
+          <section aria-label="Preço e selo" className="panel p-4 sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs text-ink-2">{m ? `${FONTES[m.source]} · ${TIPOS_PRECO[m.kind]}${m.source === 'liga' ? ' médio' : ''}` : 'Preço'}{emIngles ? ' da carta em inglês' : ''}</p>
+                <p className="mt-0.5 text-3xl font-semibold tracking-tight">{brl(m?.price_brl)}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1"><Variacao valor={m?.change_7} periodo="7 dias" /><Variacao valor={m?.change_30} periodo="30 dias" /><Atualizado fonte={m?.source ?? null} valor={m?.captured_at ?? null} /></div>
+              </div>
+              <div className="flex items-center gap-1"><Selo nivel={m?.level ?? null} score={m?.score} /><Ajuda texto="Nota de 0 a 100 calculada por regras: liquidez, distância entre anúncios e vendas, dispersão, vendedores, comparação internacional, idade do preço e tamanho do histórico." /></div>
+            </div>
+            {m && (
+              <>
+                <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm text-ink-2">{m.reasons.map(r => <li key={r}>{r}</li>)}{m.reasons.length === 0 && <li>Nenhum sinal de alerta nos dados disponíveis.</li>}</ul>
+                {m.partial && <p className="fine mt-2">Avaliação parcial: a fonte não informa todos os sinais (por exemplo, vendas concluídas).</p>}
+                {trocas.length > 1 && <details className="mt-2 text-sm"><summary className="text-ink-2">Histórico do selo</summary><ul className="mt-2 space-y-1.5">{trocas.slice(0, 12).map(s => <li key={s.day + s.source} className="flex items-center gap-2"><span className="w-24 text-xs text-ink-3">{data(s.day)}</span><Selo nivel={s.level} score={s.score} /></li>)}</ul></details>}
+                <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">
+                  <Metrica rotulo="Preço justo" ajuda="Mediana das vendas recentes, com mais peso para as mais novas. Com poucas vendas, se apoia no preço internacional convertido." detalhe={!justo ? 'Sem dados suficientes' : justo.method === 'internacional' ? 'Só preço internacional' : `${justo.sales_used} vendas${justo.method === 'misto' ? ' + internacional' : ''}`}>{brl(m.fair_brl, '–')}</Metrica>
+                  <Metrica rotulo="Menor na Liga" ajuda="O menor preço publicado pela Liga vale para qualquer estado de conservação. Quando os anúncios da carta já foram lidos, mostramos o menor em estado quase novo." detalhe={m.liga_nm_min_brl != null ? `Quase nova · geral ${brl(m.liga_min_brl)}` : 'Qualquer estado'}>{brl(m.liga_nm_min_brl ?? m.liga_min_brl, '–')}</Metrica>
+                  <Metrica rotulo="Internacional" ajuda="Mediana entre TCGplayer e Cardmarket, convertida pela PTAX da data da leitura. Para cartas em português, é o preço da carta em inglês.">{brl(m.international_brl, '–')}</Metrica>
+                  <Metrica rotulo="Vendas em 30 dias" ajuda="Vendas concluídas informadas pela fonte. Um traço significa que nenhuma fonte ativa informa vendas.">{m.sales_30 == null ? '–' : num(m.sales_30)}</Metrica>
+                </div>
+              </>
+            )}
+            {id && <div className="mt-4 empty:hidden"><ColetaLiga key={id} carta={carta.id} variante={id} aoConcluir={recarregar} /></div>}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <a href={vinculoLiga ?? buscaLiga(carta.name_en || carta.name)} target="_blank" rel="noopener noreferrer" className={botao({ tipo: 'secundario' })}>{vinculoLiga ? 'Ver na Liga' : 'Buscar na Liga'}<ExternalLink size={15} aria-hidden /></a>
+              <Link href={`/comparar?a=${encodeURIComponent(carta.id)}`} className={botao({ tipo: 'discreto' })}><GitCompareArrows size={16} aria-hidden />Comparar</Link>
+            </div>
+          </section>
+
+          {espera && (
+            <section aria-label="Espere para comprar" className="panel p-4 text-sm">
+              <p className="flex items-center gap-1 font-medium">{espera.mediana < -0.03 ? 'Pode valer a pena esperar' : 'Coleção recente'}<Ajuda texto="Curva típica das coleções anteriores, em dólar: mediana da variação de preço das cartas da mesma raridade depois do lançamento. É histórico, não previsão." /></p>
+              <p className="mt-1 text-ink-2">A coleção saiu há {espera.idade} dias. Em coleções anteriores, cartas de raridade {raridade(carta.rarity)} variaram {pct(espera.mediana, 0)} daqui até o dia {espera.dia} (metade delas entre {pct(espera.baixo, 0)} e {pct(espera.alto, 0)}).</p>
+              <p className="fine mt-1">Base: {num(espera.amostra)} cartas de {espera.colecoes} coleções, preço TCGplayer.</p>
+            </section>
+          )}
+
+          <Acoes carta={carta} variantes={variantes} variante={id} preco={m?.price_brl ?? null} />
+          {myp && <MypPreco id={myp.external_id!} url={myp.url!} />}
+        </div>
+      </div>
+
+      <div className="mt-8 flex flex-col gap-5">
+        <GraficoPreco key={id} historico={meu.historico} volume={meu.volume} internacionalEmIngles={carta.language === 'pt'} />
+        {ia && id && <Explicacao key={`ia${id}`} variante={id} />}
+        <TabelaFontes precos={meu.precos} ingles={carta.language === 'pt'} />
+        <Comparacao carta={carta} precos={meu.precos} equivalentes={dados.equivalentes} />
+        <section aria-labelledby="t-vendas" className="panel p-4 sm:p-5">
+          <Titulo id="t-vendas" ajuda="Vendas concluídas, quando a fonte informa. São separadas dos anúncios.">Últimas vendas</Titulo>
+          {meu.vendas.length ? (
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Últimas vendas"><table className="tabela"><thead><tr><th>Data</th><th>Fonte</th><th>Estado</th><th className="num">Quantidade</th><th className="num">Preço</th></tr></thead>
+              <tbody>{meu.vendas.map(v => <tr key={v.id}><td>{data(v.sold_at)}</td><td>{FONTES[v.source] ?? v.source}</td><td>{v.condition ? condicao(v.condition) : '–'}</td><td className="num">{num(v.quantity)}</td><td className="num">{brl(v.brl)}</td></tr>)}</tbody></table></div>
+          ) : <p className="sub">Nenhuma fonte ativa informa vendas concluídas desta carta. Os sinais do selo que dependem delas ficam desligados.</p>}
+        </section>
+        <section aria-labelledby="t-dados" className="panel p-4 sm:p-5">
+          <Titulo id="t-dados">Dados da carta</Titulo>
+          <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4 [&_dd]:mt-0.5 [&_dt]:text-xs [&_dt]:text-ink-2">
+            <div><dt>Coleção</dt><dd><Link className="link" href={urlColecao(carta.set_id)}>{carta.set_name}</Link></dd></div>
+            <div><dt>Número</dt><dd>{numeroImpresso(carta.number, carta.official)}</dd></div>
+            <div><dt>Raridade</dt><dd>{raridade(carta.rarity)}</dd></div>
+            <div><dt>Lançamento</dt><dd>{data(carta.release_date)}</dd></div>
+            {carta.types.length > 0 && <div><dt>Tipo</dt><dd>{carta.types.join(', ')}</dd></div>}
+            {carta.illustrator && <div><dt>Ilustração</dt><dd><Link className="link" href={`/ilustrador/${encodeURIComponent(carta.illustrator)}`}>{carta.illustrator}</Link></dd></div>}
+            {carta.dex.length > 0 && <div><dt>Pokémon</dt><dd className="flex flex-wrap gap-x-2">{carta.dex.map(d => <Link key={d} className="link" href={`/pokemon/${d}`}>Nº {d}</Link>)}</dd></div>}
+            {m && <div><dt>Última leitura</dt><dd>{dataHora(m.captured_at)}</dd></div>}
+          </dl>
+        </section>
+      </div>
+    </div>
+  );
+}
