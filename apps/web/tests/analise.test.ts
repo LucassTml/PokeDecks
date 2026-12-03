@@ -76,7 +76,7 @@ describe('preço por idioma', () => {
   test('carta japonesa só mostra a versão em português quando há ligação revisada', () => {
     const par = { id: 'pt:y', set_name: 'Y', number: '9', price_brl: 33, source: 'liga', captured_at: '2026-12-01T00:00:00Z' } as CartaLista;
     expect(linhasPorIdioma(carta('ja'), [preco('yuyutei', 'unspecified', 40)], []).at(-1)).toMatchObject({ valor: null, nota: 'Nenhuma carta ligada ainda' });
-    expect(linhasPorIdioma(carta('ja'), [], [par]).at(-1)).toMatchObject({ valor: 33, href: '/carta/pt%3Ay' });
+    expect(linhasPorIdioma(carta('ja'), [], [par]).at(-1)).toMatchObject({ valor: 33, href: '/carta/pt-y' });
   });
 });
 

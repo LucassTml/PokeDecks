@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3000 }
+    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3000 },
+    { "name": "producao", "runtimeExecutable": "npx", "runtimeArgs": ["next", "start", "apps/web", "-p", "3100"], "port": 3100 }
   ]
 }

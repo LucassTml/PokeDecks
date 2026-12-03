@@ -7,7 +7,7 @@ const cases = [
 ] as const;
 
 async function visitCard(page: Page, catalog: string) {
-  await page.goto(`/carta/${encodeURIComponent(catalog)}`);
+  await page.goto(`/carta/${catalog.replace(':', '-')}`);
   return page.getByRole("button", { name: "Consultar preço no MYP Cards" });
 }
 

@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { CHARIZARD, entrar, expect, test, vigiar } from './apoio';
+import { entrar, expect, test, vigiar } from './apoio';
 
 test('comprar, vender, recusar venda sem saldo e excluir', async ({ page, usuario }) => {
   const conferir = vigiar(page);
-  await entrar(page, usuario, `/carta/${CHARIZARD}`);
+  await entrar(page, usuario, '/carta/pt-sv03.5-199');
   await page.getByRole('button', { name: 'Adicionar à carteira' }).click();
   const dialogo = page.getByRole('dialog');
   await dialogo.getByLabel('Quantidade').fill('2');
@@ -85,7 +85,7 @@ test('a carteira de uma pessoa não aparece para outra', async ({ page, banco })
 });
 
 test('marcar cartas na coleção mostra o progresso', async ({ page, usuario }) => {
-  await entrar(page, usuario, '/colecao/pt:sv03.5');
+  await entrar(page, usuario, '/colecao/pt-sv03.5');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('151');
   await expect(page.getByText(/Progresso|Completar/).first()).toBeVisible();
 });

@@ -58,7 +58,7 @@ export function GraficoPreco({ historico, volume, internacionalEmIngles }: { his
           </div>
           <Grafico series={mostradas} volume={doVolume} periodo={periodo} rotulo="Histórico de preço em reais" />
           <p className="fine mt-2">
-            {volume.length === 0 && 'Volume de vendas: nenhuma fonte ativa informa vendas concluídas desta carta. '}
+            {volume.length === 0 && 'Volume de vendas: nenhuma fonte ativa informa as vendas dia a dia desta carta. '}
             {internacionalEmIngles && series.some(s => /tcgplayer|cardmarket/.test(s.id)) && 'TCGplayer e Cardmarket cotam a versão em inglês desta carta.'}
           </p>
         </>

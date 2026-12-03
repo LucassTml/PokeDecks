@@ -1,7 +1,7 @@
-import { CHARIZARD, entrar, expect, test } from './apoio';
+import { entrar, expect, test } from './apoio';
 
 test('desejo com preço-alvo, alerta criado, pausado e excluído', async ({ page, usuario }) => {
-  await entrar(page, usuario, `/carta/${CHARIZARD}`);
+  await entrar(page, usuario, '/carta/pt-sv03.5-199');
   await page.getByRole('button', { name: 'Lista de desejos' }).click();
   await expect(page.getByText('Na sua lista de desejos.')).toBeVisible();
   await page.getByRole('button', { name: 'Criar alerta' }).click();

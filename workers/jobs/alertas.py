@@ -54,7 +54,7 @@ def alertas(conexao, run: Execucao) -> None:
             continue
         assunto, texto = mensagem(r)
         if endereco:
-            texto += f"\n{endereco}/carta/{quote(r['card_id'], safe=':')}"
+            texto += f"\n{endereco}/carta/{quote(r['card_id'].replace(':', '-', 1))}"
         with conexao.transaction():
             conexao.execute("update alerts set armed = false, last_fired_at = now() where id = %s", (r["id"],))
             conexao.execute("insert into alert_events (alert_id, user_id, message) values (%s, %s, %s)", (r["id"], r["user_id"], texto))

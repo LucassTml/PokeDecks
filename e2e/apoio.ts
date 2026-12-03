@@ -61,5 +61,4 @@ export async function semRolagemLateral(page: Page) {
   expect(sobra).toBeLessThanOrEqual(0);
 }
 
-export const CHARIZARD = 'pt:sv03.5-199';
 export { expect };

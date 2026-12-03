@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { acabamento, brl, buscaLiga, condicao, data, decodificar, faixaVendas, haQuanto, numeroImpresso, pct, raridade, somarDias, urlCarta } from '../lib/formato';
+import { acabamento, brl, buscaLiga, condicao, data, decodificar, faixaVendas, idDaRota, haQuanto, numeroImpresso, pct, raridade, somarDias, urlCarta } from '../lib/formato';
 
 const limpo = (t: string) => t.replace(/\s/g, ' ');
 describe('formatação em pt-BR', () => {
@@ -30,8 +30,10 @@ describe('formatação em pt-BR', () => {
     expect(faixaVendas(10)).toBe('mais de 10 vendas em 3 meses');
   });
   test('links', () => {
-    expect(urlCarta('pt:sv03.5-199', 'pt:sv03.5-199|holo')).toBe('/carta/pt%3Asv03.5-199?v=holo');
+    expect(urlCarta('pt:sv03.5-199', 'pt:sv03.5-199|holo')).toBe('/carta/pt-sv03.5-199?v=holo');
     expect(buscaLiga('Pikachu & Zekrom')).toBe('https://www.ligapokemon.com.br/?view=cards/search&card=Pikachu%20%26%20Zekrom');
+    expect(['pt-sv03.5-199', 'pt:sv03.5-199', 'pt%3Asv03.5-199'].map(idDaRota)).toEqual(Array(3).fill('pt:sv03.5-199'));
+    expect(idDaRota('ja-S12a-001')).toBe('ja:S12a-001');
     expect(decodificar('%E0%A4%A')).toBe('%E0%A4%A');
     expect(somarDias('2026-02-27', 3)).toBe('2026-03-02');
   });

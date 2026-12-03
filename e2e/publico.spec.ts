@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { CHARIZARD, expect, test, vigiar } from './apoio';
+import { expect, test, vigiar } from './apoio';
 
-const PAGINAS = ['/', '/colecoes', '/colecao/pt%3Asv03.5', `/carta/${encodeURIComponent(CHARIZARD)}`, '/buscar?q=pikachu', '/mercado', '/calendario', '/comparar', '/fontes', '/conta', '/scanner', '/pokemon/6'];
+const PAGINAS = ['/', '/colecoes', '/colecao/pt-sv03.5', '/carta/pt-sv03.5-199', '/buscar?q=pikachu', '/mercado', '/calendario', '/comparar', '/fontes', '/conta', '/scanner', '/pokemon/6'];
 
 for (const caminho of PAGINAS) for (const tema of ['light', 'dark'] as const) {
   test(`acessibilidade e erros: ${caminho} (${tema === 'light' ? 'claro' : 'escuro'})`, async ({ page }) => {
@@ -23,7 +23,7 @@ test('busca por nome, por número e sem resultado', async ({ page }) => {
   const campo = page.getByRole('combobox', { name: 'Buscar cartas e coleções' });
   await campo.fill('charizard ex 199/165');
   await page.getByRole('option').filter({ hasText: '199/165' }).first().click();
-  await expect(page).toHaveURL(/\/carta\/pt(:|%3A)sv03\.5-199/);
+  await expect(page).toHaveURL(/\/carta\/pt-sv03\.5-199/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Charizard');
 
   await page.goto('/buscar?q=199%2F165');
@@ -45,7 +45,7 @@ test('busca pelo teclado abre a sugestão escolhida', async ({ page }) => {
 });
 
 test('coleção: raridade, filtros, ordenação e ida para a carta', async ({ page }) => {
-  await page.goto('/colecao/pt%3Asv03.5');
+  await page.goto('/colecao/pt-sv03.5');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('151');
   const cartas = page.locator('main a[href*="/carta/"]');
   await expect(cartas.first()).toBeVisible();
@@ -54,7 +54,7 @@ test('coleção: raridade, filtros, ordenação e ida para a carta', async ({ pa
 });
 
 test('carta: preço, selo com motivo, fonte com horário e links', async ({ page }) => {
-  await page.goto(`/carta/${encodeURIComponent(CHARIZARD)}`);
+  await page.goto('/carta/pt-sv03.5-199');
   const painel = page.getByRole('region', { name: 'Preço e selo' });
   await expect(painel).toContainText('R$');
   await expect(painel).toContainText(/Confiável|Atenção|Não confiável/);
@@ -65,7 +65,7 @@ test('carta: preço, selo com motivo, fonte com horário e links', async ({ page
 });
 
 test('carta inexistente mostra página de não encontrada', async ({ page }) => {
-  const r = await page.goto('/carta/pt%3Anao-existe');
+  const r = await page.goto('/carta/pt-nao-existe');
   expect(r?.status()).toBe(404);
 });
 
@@ -75,7 +75,7 @@ test('carta não confiável não aparece em boas compras nem em altas e baixas',
   expect(oportunidades.length).toBeGreaterThan(0);
   expect(ruins.filter(r => oportunidades.some(o => o.id === r.id))).toEqual([]);
   await page.goto('/mercado');
-  const links = await page.locator('main a[href*="/carta/"]').evaluateAll(l => l.map(a => decodeURIComponent((a as HTMLAnchorElement).pathname.replace('/carta/', ''))));
+  const links = await page.locator('main a[href*="/carta/"]').evaluateAll(l => l.map(a => decodeURIComponent((a as HTMLAnchorElement).pathname.replace('/carta/', '')).replace('-', ':')));
   expect(links.length).toBeGreaterThan(0);
   expect(ruins.filter(r => links.includes(r.id))).toEqual([]);
 });

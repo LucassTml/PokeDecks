@@ -9,7 +9,7 @@ import { Atualizado } from '../../../components/Tempo';
 import { botao, Metrica } from '../../../components/ui';
 import type { Chance, RaridadeColecao } from '../../../lib/analise';
 import { cartasDaColecao, colecao } from '../../../lib/dados';
-import { brl, data, decodificar, IDIOMAS, num } from '../../../lib/formato';
+import { brl, data, idDaRota, IDIOMAS, num } from '../../../lib/formato';
 import { db, ler } from '../../../lib/supabase';
 
 export const revalidate = 900;
@@ -17,12 +17,12 @@ export const generateStaticParams = () => [];
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const c = await colecao(decodificar((await params).id));
+  const c = await colecao(idDaRota((await params).id));
   return c ? { title: `${c.name} (${IDIOMAS[c.language]})`, description: `${num(c.cards)} cartas de ${c.name}, com preço em reais, selo de confiabilidade e valor total.` } : { title: 'Coleção não encontrada' };
 }
 
 export default async function Pagina({ params }: Props) {
-  const id = decodificar((await params).id);
+  const id = idDaRota((await params).id);
   const c = await colecao(id);
   if (!c) notFound();
   const [cartas, lacrados, chances, raridades] = await Promise.all([

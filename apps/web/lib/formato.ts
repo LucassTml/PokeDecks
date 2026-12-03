@@ -47,9 +47,12 @@ const ACABAMENTOS: Record<string, string> = {
 export const acabamento = (f: string) => f.split(' · ').map((p, i) => (i ? p : ACABAMENTOS[p] ?? p)).join(' · ');
 export const numeroImpresso = (numero: string, oficial: number | null) => (oficial ? `${numero}/${String(oficial).padStart(3, '0')}` : numero);
 
+/** No endereço o identificador usa hífen (pt-sv03.5-199): dois-pontos não servem em nome de arquivo do cache. */
+const rota = (id: string) => encodeURIComponent(id.replace(':', '-'));
+export const idDaRota = (v: string) => decodificar(v).replace(/^(pt|ja)[-:]/, '$1:');
 export const urlCarta = (id: string, variante?: string | null) =>
-  `/carta/${encodeURIComponent(id)}${variante ? `?v=${encodeURIComponent(variante.split('|').slice(1).join('|'))}` : ''}`;
-export const urlColecao = (id: string) => `/colecao/${encodeURIComponent(id)}`;
+  `/carta/${rota(id)}${variante ? `?v=${encodeURIComponent(variante.split('|').slice(1).join('|'))}` : ''}`;
+export const urlColecao = (id: string) => `/colecao/${rota(id)}`;
 export const buscaLiga = (nome: string) => `https://www.ligapokemon.com.br/?view=cards/search&card=${encodeURIComponent(nome)}`;
 export const imagem = (base: string | null, tamanho: 'low' | 'high' = 'low') => (base ? `${base}/${tamanho}.webp` : null);
 

@@ -69,7 +69,7 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
             {m && (
               <>
                 <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm text-ink-2">{m.reasons.map(r => <li key={r}>{r}</li>)}{m.reasons.length === 0 && <li>Nenhum sinal de alerta nos dados disponíveis.</li>}</ul>
-                {m.partial && <p className="fine mt-2">Avaliação parcial: a fonte não informa todos os sinais (por exemplo, vendas concluídas).</p>}
+                {m.partial && <p className="fine mt-2">Avaliação parcial: a fonte não informa todos os sinais usados no selo.</p>}
                 {trocas.length > 1 && <details className="mt-2 text-sm"><summary className="text-ink-2">Histórico do selo</summary><ul className="mt-2 space-y-1.5">{trocas.slice(0, 12).map(s => <li key={s.day + s.source} className="flex items-center gap-2"><span className="w-24 text-xs text-ink-3">{data(s.day)}</span><Selo nivel={s.level} score={s.score} /></li>)}</ul></details>}
                 <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">
                   <Metrica rotulo="Preço justo" ajuda="Mediana das vendas recentes, com mais peso para as mais novas. Com poucas vendas, se apoia no preço internacional convertido." detalhe={!justo ? 'Sem dados suficientes' : justo.method === 'internacional' ? 'Só preço internacional' : `${/3m/.test(justo.method) ? 'Média vendida em 3 meses' : `${justo.sales_used} vendas`}${justo.method.startsWith('misto') ? ' + internacional' : ''}`}>{brl(m.fair_brl, '–')}</Metrica>
@@ -77,7 +77,7 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
                   <Metrica rotulo="Internacional" ajuda="Mediana entre TCGplayer e Cardmarket, convertida pela PTAX da data da leitura. Para cartas em português, é o preço da carta em inglês.">{brl(m.international_brl, '–')}</Metrica>
                   {m.sales_30 == null && m.sold_90_units != null
                     ? <Metrica rotulo="Vendido na Liga" ajuda="Média das vendas concluídas dos últimos 3 meses, publicada pela Liga. Soma estados, idiomas e cartas graduadas." detalhe={faixaVendas(m.sold_90_units)}>{brl(m.sold_90_avg_brl)}</Metrica>
-                    : <Metrica rotulo="Vendas em 30 dias" ajuda="Vendas concluídas informadas pela fonte. Um traço significa que nenhuma fonte ativa informa vendas.">{m.sales_30 == null ? '–' : num(m.sales_30)}</Metrica>}
+                    : <Metrica rotulo="Vendas em 30 dias" ajuda="Vendas concluídas informadas pela fonte. Um traço significa que nenhuma fonte ativa informa vendas desta carta.">{m.sales_30 == null ? '–' : num(m.sales_30)}</Metrica>}
                 </div>
               </>
             )}
