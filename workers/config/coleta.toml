@@ -1,7 +1,8 @@
 # Ritmo e limites de cada fonte. O intervalo é o mínimo entre inícios de requisição, em segundos.
 [padrao]
 intervalo = 2.0
-timeout = 35
+timeout = 35              # por leitura
+prazo_total = 300         # por resposta inteira
 tentativas = 4
 espera = 2
 espera_maxima = 120
@@ -15,7 +16,7 @@ intervalo = 0.12          # API aberta; a concorrência é limitada por TCGDEX_C
 intervalo = 0.5
 [fontes.tcgcsv]
 intervalo = 0.4           # a fonte pede pelo menos 100 ms e no máximo 10 mil requisições/dia
-timeout = 120
+timeout = 60
 [fontes.yuyutei]
 intervalo = 4.0
 robots = true

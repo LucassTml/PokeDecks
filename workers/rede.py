@@ -138,13 +138,11 @@ class Cliente:
             self._esperar_vez()
             erro, espera = "", self.cfg["espera"] * 2 ** tentativa
             try:
-                resposta = self.http.get(url)
+                resposta, corpo = self._baixar(url)
             except httpx.TransportError as falha:
                 erro = f"{type(falha).__name__}"
             else:
-                quando, corpo, status = datetime.now(timezone.utc), resposta.content, resposta.status_code
-                if len(corpo) > self.cfg["max_bytes"]:
-                    raise FonteIndisponivel(f"{self.fonte}: resposta maior que o limite configurado.")
+                quando, status = datetime.now(timezone.utc), resposta.status_code
                 if self.arquivar:
                     self.arquivo.guardar(self.fonte, url, status, corpo, quando)
                 previa = corpo[:50000].lower()
@@ -163,6 +161,19 @@ class Cliente:
                 with self.trava:
                     self.proxima = max(self.proxima, self.relogio() + espera)
         raise FonteIndisponivel(f"{self.fonte} indisponível após {self.cfg['tentativas']} tentativas ({erro}).")
+
+    def _baixar(self, url: str) -> tuple[httpx.Response, bytes]:
+        """Lê em partes para impor o tamanho máximo e um prazo total: um download que goteja não prende o coletor."""
+        fim, partes, tamanho = time.monotonic() + self.cfg["prazo_total"], [], 0
+        with self.http.stream("GET", url) as resposta:
+            for parte in resposta.iter_bytes():
+                partes.append(parte)
+                tamanho += len(parte)
+                if tamanho > self.cfg["max_bytes"]:
+                    raise FonteIndisponivel(f"{self.fonte}: resposta maior que o limite configurado.")
+                if time.monotonic() > fim:
+                    raise httpx.ReadTimeout("prazo total esgotado", request=resposta.request)
+        return resposta, b"".join(partes)
 
     def verificar_acesso(self, url: str) -> None:
         """Confere o robots.txt uma vez por host e adota o intervalo que ele pedir."""
