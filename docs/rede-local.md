@@ -21,15 +21,21 @@ git clone https://github.com/LucassTml/PokeDecks.git
 
 O Git abre o navegador para você entrar na sua conta do GitHub. Depois, a pasta `PokeDecks` tem tudo; os próximos passos são dois cliques nos arquivos dela.
 
-## 3. Levar os dados (recomendado)
+## 3. Restaurar os dados
 
-Sem isso, o servidor começa vazio: o catálogo e o histórico levam algumas horas, e a primeira volta pela Liga, cerca de um dia.
+O repositório traz em `backup\` a cópia mais recente do banco (`pokedecks-dados-AAAA-MM-DD-HHMM.tgz`), guardada no GitHub pelo Git LFS, que vem com o Git para Windows. Ela tem o catálogo, preços, histórico, leituras da Liga, contas e carteiras.
 
-1. **Neste computador:** dois cliques em `ferramentas\Exportar dados.bat`. Ele desliga o PokeDecks e grava `backup\pokedecks-dados-AAAA-MM-DD-HHMM.tgz` (uns 70 MB hoje), com o catálogo, preços, leituras da Liga, contas e carteiras.
-2. Copie esse arquivo para a pasta `backup` do projeto no servidor (pendrive, pasta compartilhada ou nuvem). Crie a pasta se não existir.
-3. **No servidor:** dois cliques em `ferramentas\Importar dados.bat`. Na primeira vez ele instala as dependências e baixa as imagens do Docker; demora.
+No servidor, depois de clonar: dois cliques em `ferramentas\Importar dados.bat`. Na primeira vez ele instala as dependências e baixa as imagens do Docker, e isso demora. Sem restaurar, o servidor começa vazio: o catálogo e o histórico levam algumas horas, e a primeira volta pela Liga, cerca de um dia.
 
-Se você configurou e-mail, Telegram ou chave da IA no `.env`, copie esse arquivo também. Os demais valores o servidor gera sozinho.
+Para mandar uma cópia mais nova ao GitHub (no computador que tem os dados):
+
+1. Dois cliques em `ferramentas\Exportar dados.bat`. Ele desliga o PokeDecks e grava o arquivo novo em `backup\`.
+2. Apague de `backup\` as cópias antigas, para o repositório não crescer à toa.
+3. Num terminal na pasta do projeto: `git add -A backup`, `git commit -m "Cópia dos dados"` e `git push`.
+
+No servidor, `git pull` traz a cópia nova; rode de novo o Importar dados.bat, que pede confirmação antes de substituir o banco de lá. O GitHub guarda 1 GB de arquivos LFS na conta gratuita, umas 14 cópias do tamanho atual contando as antigas do histórico.
+
+Se você configurou e-mail, Telegram ou chave da IA no `.env`, copie esse arquivo à parte: ele não vai para o GitHub. Os demais valores o servidor gera sozinho.
 
 ## 4. Liberar a rede (uma vez)
 

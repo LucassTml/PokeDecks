@@ -5,3 +5,4 @@
 workers/tests/fixtures/** -text
 *.bat text eol=crlf
 *.ps1 text eol=crlf
+backup/*.tgz filter=lfs diff=lfs merge=lfs -text

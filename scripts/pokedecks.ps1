@@ -262,7 +262,8 @@ function Exportar {
   $tamanho = [math]::Round((Get-Item (Join-Path $destino $nome)).Length / 1MB)
   Write-Host ''
   Write-Host "  Pronto: backup\$nome ($tamanho MB)" -ForegroundColor Green
-  Dizer 'Leve este arquivo para a pasta backup do outro computador e rode lá ferramentas\Importar dados.bat.'
+  Dizer 'Para mandar ao GitHub: apague de backup\ as cópias antigas e rode git add -A backup, git commit e git push.'
+  Dizer 'No outro computador, depois do git pull, rode ferramentas\Importar dados.bat (docs\rede-local.md).'
   Dizer 'Para voltar a usar o PokeDecks aqui, use Ligar PokeDecks.bat.'
 }
 
@@ -275,6 +276,12 @@ function Importar {
   if (-not $Arquivo -or -not (Test-Path $Arquivo)) { Falhar 'Nenhum arquivo pokedecks-dados-*.tgz na pasta backup.' }
   $Arquivo = (Resolve-Path $Arquivo).Path
   Dizer "Arquivo: $Arquivo"
+  # Clonado sem o Git LFS, o arquivo é só um ponteiro de texto: baixa o conteúdo de verdade.
+  if ((Get-Item $Arquivo).Length -lt 1024 -and (Get-Content $Arquivo -Raw) -match 'git-lfs') {
+    Dizer 'Baixando o arquivo de dados do GitHub (Git LFS)...'
+    git lfs pull --include 'backup/*'
+    if ($LASTEXITCODE -or (Get-Item $Arquivo).Length -lt 1024) { Falhar 'O arquivo de dados não veio do GitHub. Instale o Git LFS (vem com o Git para Windows) e rode: git lfs pull' }
+  }
   PrepararDependencias
   PrepararDocker
   $imagem = ImagemDoBanco

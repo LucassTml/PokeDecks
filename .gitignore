@@ -21,5 +21,3 @@ worker-state/
 apps/web/public/ocr/
 # Gerados pelo Next
 apps/web/AGENTS.md
-# Cópias do banco (ferramentas\Exportar dados.bat)
-backup/
