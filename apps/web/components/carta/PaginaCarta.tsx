@@ -111,9 +111,14 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
           {meu.vendas.length ? (
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Últimas vendas"><table className="tabela"><thead><tr><th>Data</th><th>Fonte</th><th>Estado</th><th className="num">Quantidade</th><th className="num">Preço</th></tr></thead>
               <tbody>{meu.vendas.map(v => <tr key={v.id}><td>{data(v.sold_at)}</td><td>{FONTES[v.source] ?? v.source}</td><td>{v.condition ? condicao(v.condition) : '–'}</td><td className="num">{num(v.quantity)}</td><td className="num">{brl(v.brl)}</td></tr>)}</tbody></table></div>
-          ) : <p className="sub">{m?.sold_90_units != null
-            ? `A Liga publica o resumo: ${faixaVendas(m.sold_90_units)}, em média a ${brl(m.sold_90_avg_brl)}. A lista venda por venda exige login na Liga e não é lida.`
-            : 'Nenhuma fonte ativa informou vendas concluídas desta carta. Os sinais do selo que dependem delas ficam desligados.'}</p>}
+          ) : (
+            <div className="sub flex flex-col gap-2">
+              <p>{m?.sold_90_units != null
+                ? `Resumo publicado pela Liga para os últimos 3 meses: ${faixaVendas(m.sold_90_units)}, em média a ${brl(m.sold_90_avg_brl)}.`
+                : 'Nenhuma fonte lida pelo PokeDecks informou vendas concluídas desta carta. Os sinais do selo que dependem delas ficam desligados.'}</p>
+              {vinculoLiga && <p>A lista venda por venda e o histórico de preços ficam na própria Liga, para quem entra com a conta de lá. <a className="link inline-flex items-center gap-1" href={vinculoLiga} target="_blank" rel="noopener noreferrer">Ver vendas na Liga<ExternalLink size={13} aria-hidden /></a></p>}
+            </div>
+          )}
         </section>
         <section aria-labelledby="t-dados" className="panel p-4 sm:p-5">
           <Titulo id="t-dados">Dados da carta</Titulo>

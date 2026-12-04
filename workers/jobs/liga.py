@@ -155,13 +155,23 @@ def liga(conexao, run: Execucao, *, prioritarias: bool = False, limite: int | No
 
 
 def proxima_colecao(conexao) -> dict | None:
-    """Coleção com código da Liga há mais tempo sem leitura; o recorte e as mais novas vêm primeiro."""
+    """Próxima coleção vencida. Com 6 minutos por página, a ordem importa: primeiro as que têm cartas em carteiras
+    ou desejos, depois as mais visitadas na semana, depois as nunca lidas, o recorte e as mais novas."""
     cfg = carregar("coleta")
     recorte = [f"{idioma}:{codigo}" for idioma, codigos in cfg["recorte"].items() for codigo in codigos]
     return conexao.execute("""
-        select id, liga_code from sets where liga_code is not null
-          and (liga_checked is null or liga_checked < now() - make_interval(hours => %s))
-        order by (id = any (%s)) desc, liga_checked nulls first, release_date desc nulls last limit 1""",
+        with guardadas as (
+          select v.card_id from public.holdings h join card_variants v on v.id = h.variant_id
+          union select v.card_id from watchlist w join card_variants v on v.id = w.variant_id),
+        visitas as (select card_id, sum(views) as n from card_views where day > current_date - 7 group by 1),
+        interesse as (
+          select c.set_id, bool_or(g.card_id is not null) as guardada, coalesce(sum(x.n), 0) as visitas
+          from cards c left join guardadas g on g.card_id = c.id left join visitas x on x.card_id = c.id
+          where g.card_id is not null or x.card_id is not null group by 1)
+        select s.id, s.liga_code from sets s left join interesse i on i.set_id = s.id
+        where s.liga_code is not null and (s.liga_checked is null or s.liga_checked < now() - make_interval(hours => %s))
+        order by coalesce(i.guardada, false) desc, coalesce(i.visitas, 0) desc, s.liga_checked nulls first,
+                 (s.id = any (%s)) desc, s.release_date desc nulls last limit 1""",
         (cfg["rodizio"]["liga_colecao_horas"], recorte)).fetchone()
 
 

@@ -30,7 +30,8 @@ export function ColetaLiga({ carta, variante, aoConcluir }: { carta: string; var
   const concluir = useRef(aoConcluir);
   concluir.current = aoConcluir;
 
-  useEffect(() => { void db.rpc('register_view', { p_card: carta }); }, [carta]);
+  // A consulta do Supabase só é enviada com then/await: sem isso a visita não era contada.
+  useEffect(() => { db.rpc('register_view', { p_card: carta }).then(() => undefined); }, [carta]);
   useEffect(() => {
     let vivo = true;
     let t: ReturnType<typeof setTimeout>;

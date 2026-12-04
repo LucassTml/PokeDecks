@@ -46,4 +46,10 @@ Links de busca e sugestões pendentes não contam como mapeados. A cobertura apa
 - 7 coleções lidas pela página da coleção, com 1.157 de 1.185 cartas mapeadas (97,6%). As demais aparecem como pendentes no admin.
 - Coleta no clique testada de ponta a ponta numa carta real: pedido na fila, leitura da página, 4 preços gravados, selo e preço justo recalculados.
 - Uma página real (Charizard ex 199/165, coleção 151) está recortada em `workers/tests/fixtures/liga/reais/` e cobre o parser. As outras fixtures são sintéticas e estão marcadas como tal.
-- Com 6 minutos por página, a leitura de todas as coleções leva dias. A ordem é: pedidos de quem abriu a carta, depois cartas em carteiras, desejos e mais vistas, depois o rodízio.
+- Com 6 minutos por página, uma volta pelas 240 coleções que têm código na Liga leva cerca de 24 horas com a fila ligada; com o computador desligado ou em suspensão, nada é lido. A ordem é: pedidos de quem abriu a carta; coleções com cartas em carteiras ou desejos; coleções mais visitadas na semana; coleções nunca lidas; as mais novas.
+
+## Login da Liga
+
+A lista venda por venda aparece na Liga só para quem entra com uma conta, e a página de histórico de preços (`?view=cards/pricehistory`) é proibida a coletores pelo robots.txt. O PokeDecks não pede nem guarda senha da Liga e não lê essas páginas: entrar com a conta de alguém para copiar em lote o que a Liga mostra só a quem tem login seria contornar o controle de acesso dela, e guardar senhas de outro site é um risco para quem as fornece. A página da carta mostra o resumo público de 3 meses e o link "Ver vendas na Liga", que abre a carta na Liga para quem quiser ver a lista com a própria conta.
+
+Se a Liga autorizar o PokeDecks, o caminho é ela liberar o coletor: uma regra no robots.txt para o agente do PokeDecks (`LIGA_USER_AGENT`) ou uma credencial de integração (`LIGA_AUTH_HEADER` e `LIGA_AUTH_VALUE`). O cliente já respeita a regra por agente e envia a credencial. Com a liberação, falta só o leitor dessas páginas, que precisa de uma página real salva para teste.

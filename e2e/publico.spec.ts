@@ -53,8 +53,11 @@ test('coleção: raridade, filtros, ordenação e ida para a carta', async ({ pa
   await expect(page).toHaveURL(/\/carta\//);
 });
 
-test('carta: preço, selo com motivo, fonte com horário e links', async ({ page }) => {
+test('carta: preço, selo com motivo, fonte com horário e links', async ({ page, banco }) => {
+  const visitas = async () => (await banco.sql<{ n: number }>("select coalesce(sum(views), 0)::int as n from card_views where card_id = 'pt:sv03.5-199' and day = current_date"))[0].n;
+  const antes = await visitas();
   await page.goto('/carta/pt-sv03.5-199');
+  await expect.poll(visitas).toBeGreaterThan(antes);
   const painel = page.getByRole('region', { name: 'Preço e selo' });
   await expect(painel).toContainText('R$');
   await expect(painel).toContainText(/Confiável|Atenção|Não confiável/);
@@ -62,6 +65,9 @@ test('carta: preço, selo com motivo, fonte com horário e links', async ({ page
   await expect(page.getByRole('link', { name: /Ver na Liga/ })).toHaveAttribute('href', /^https:\/\/www\.ligapokemon\.com\.br\//);
   await expect(page.getByRole('region', { name: 'Preço por fonte' }).first()).toBeVisible();
   await expect(page.getByText('Vendido na Liga')).toBeVisible();
+  const vendas = page.locator('section[aria-labelledby="t-vendas"]');
+  await expect(vendas).toContainText('Resumo publicado pela Liga para os últimos 3 meses');
+  await expect(vendas.getByRole('link', { name: 'Ver vendas na Liga' })).toHaveAttribute('href', /^https:\/\/www\.ligapokemon\.com\.br\//);
 });
 
 test('carta inexistente mostra página de não encontrada', async ({ page }) => {
