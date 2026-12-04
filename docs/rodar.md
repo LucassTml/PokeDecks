@@ -101,5 +101,5 @@ Ainda não foi feito. O roteiro previsto:
 
 1. Criar um projeto no Supabase e aplicar as migrações: `npx supabase link --workdir db` e `npx supabase db push --workdir db`. Copiar para o projeto os modelos de e-mail de `db/supabase/templates`.
 2. Criar o projeto na Vercel com raiz no repositório, comando de build `npm run build` e as variáveis `NEXT_PUBLIC_*` do projeto Supabase.
-3. No GitHub, criar o secret `DATABASE_URL` (conexão do Supabase, com SSL) e os opcionais (`SMTP_*`, `TELEGRAM_BOT_TOKEN`, `VAPID_*`, `ANTHROPIC_API_KEY`, `SITE_URL`). Os workflows `coleta.yml` e `liga.yml` passam a rodar os jobs.
+3. No GitHub, criar o secret `DATABASE_URL` (conexão do Supabase, com SSL) e os opcionais (`SMTP_*`, `TELEGRAM_BOT_TOKEN`, `VAPID_*`, `ANTHROPIC_API_KEY`, `SITE_URL`). Depois, crie a variável do repositório `COLETA_ATIVA` com valor `1`: só então os workflows `coleta.yml` e `liga.yml` passam a rodar os jobs agendados. Sem ela, os agendamentos ficam parados, e a execução manual continua disponível.
 4. A fila da Liga pede um processo contínuo. No começo, o `liga.yml` a atende de 30 em 30 minutos; depois, um worker dedicado (Railway ou Fly.io) rodando `python -m workers fila`. Com o worker dedicado no ar, a execução agendada percebe e sai sem fazer nada.

@@ -1,5 +1,6 @@
 # Agendamento das fontes abertas e dos cálculos. A Liga tem workflow próprio (liga.yml), com um processo por vez.
 # Cada execução fica registrada em job_runs e aparece em Admin › Coletores.
+# Os agendamentos só rodam com a variável do repositório COLETA_ATIVA=1, criada depois do banco na nuvem.
 # Secrets: DATABASE_URL (obrigatório) e, se usados, SITE_URL, SMTP_*, TELEGRAM_BOT_TOKEN, VAPID_*, ANTHROPIC_API_KEY.
 name: Coleta
 
@@ -34,6 +35,7 @@ env:
 
 jobs:
   coleta:
+    if: vars.COLETA_ATIVA == '1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

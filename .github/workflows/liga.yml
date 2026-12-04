@@ -1,5 +1,6 @@
 # Liga Pokémon: um processo por vez, porque o ritmo pedido pelo robots.txt (6 min entre páginas) vale para o coletor todo.
 # Quando houver um worker dedicado rodando `python -m workers fila`, desligue o agendamento da fila abaixo.
+# Os agendamentos só rodam com a variável do repositório COLETA_ATIVA=1, criada depois do banco na nuvem.
 # Secrets: DATABASE_URL (obrigatório) e, se a Liga liberar o coletor por identificação, LIGA_USER_AGENT, LIGA_AUTH_HEADER e LIGA_AUTH_VALUE.
 name: Liga
 
@@ -32,6 +33,7 @@ env:
 
 jobs:
   liga:
+    if: vars.COLETA_ATIVA == '1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
