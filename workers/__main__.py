@@ -72,7 +72,9 @@ def diario(conexao) -> int:
         if nome == "calculos" and (vencido or rodou):
             resultado = max(resultado, calculos(conexao))
         elif vencido:
-            resultado, rodou = max(resultado, executar(conexao, nome, {})), True
+            # Computador novo: as fichas saem todas de uma vez, não 1.500 por dia.
+            opcoes = {"limite": 100_000} if nome == "fichas" and not fim else {}
+            resultado, rodou = max(resultado, executar(conexao, nome, opcoes)), True
         else:
             print(f"{nome}: em dia, última vez em {fim.astimezone():%d/%m/%Y %H:%M}")
     return resultado

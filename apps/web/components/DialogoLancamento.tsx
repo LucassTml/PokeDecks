@@ -5,6 +5,7 @@ import { registrar } from '../lib/carteiraApi';
 import type { Transacao } from '../lib/tipos';
 import { Dialogo } from './Dialogo';
 import { Botao } from './ui';
+import { novoId } from '../lib/id';
 
 const TITULOS = { buy: 'Adicionar à carteira', sell: 'Registrar venda', trade: 'Registrar troca' } as const;
 
@@ -12,7 +13,7 @@ export function DialogoLancamento({ nome, variantes, inicial, tipo = 'buy', cond
   nome: string; variantes: { id: string; finish: string }[]; inicial?: string; tipo?: Transacao['kind']; condicaoInicial?: string;
   graduada?: { empresa: string; nota: string }; sugestao?: number | null; fechar: () => void; aoSalvar?: () => void;
 }) {
-  const [id] = useState(() => crypto.randomUUID());
+  const [id] = useState(() => novoId());
   const [grad, setGrad] = useState(Boolean(graduada?.empresa));
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);

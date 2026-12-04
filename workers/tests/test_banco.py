@@ -254,14 +254,14 @@ def test_rodizio_da_liga_comeca_pelo_que_interessa(cena):
 def test_diario_roda_so_o_que_venceu(banco, monkeypatch):
     import workers.__main__ as cli
     rodados = []
-    monkeypatch.setattr(cli, "executar", lambda conexao, nome, opcoes: rodados.append(nome) or 0)
-    monkeypatch.setattr(cli, "calculos", lambda conexao: rodados.append("calculos") or 0)
-    monkeypatch.setattr(cli, "carregar", lambda nome: {"agenda": {"cambio": 20, "japao": 20, "calculos": 20, "historico": 20}})
-    banco.execute("delete from job_runs where job in ('cambio', 'japao', 'indices', 'historico')")
+    monkeypatch.setattr(cli, "executar", lambda conexao, nome, opcoes: rodados.append((nome, opcoes)) or 0)
+    monkeypatch.setattr(cli, "calculos", lambda conexao: rodados.append(("calculos", {})) or 0)
+    monkeypatch.setattr(cli, "carregar", lambda nome: {"agenda": {"cambio": 20, "fichas": 20, "japao": 20, "calculos": 20, "historico": 20}})
+    banco.execute("delete from job_runs where job in ('cambio', 'fichas', 'japao', 'indices', 'historico')")
     banco.execute("""insert into job_runs (job, status, started_at, ended_at) values
                      ('cambio', 'ok', now() - interval '1 hour', now() - interval '1 hour'),
                      ('indices', 'ok', now(), now()), ('historico', 'partial', now(), now()),
                      ('japao', 'failed', now(), now())""")
     assert cli.diario(banco) == 0
-    # Japão falhou da última vez, então venceu; com ele rodando, os cálculos rodam também. O resto está em dia.
-    assert rodados == ["japao", "calculos"]
+    # Fichas nunca rodou: lê tudo. Japão falhou da última vez, então venceu. Com eles, os cálculos rodam também.
+    assert rodados == [("fichas", {"limite": 100_000}), ("japao", {}), ("calculos", {})]

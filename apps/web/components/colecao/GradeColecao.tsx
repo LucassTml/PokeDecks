@@ -10,6 +10,7 @@ import { GradeCartas } from '../Cartas';
 import { Dialogo } from '../Dialogo';
 import { useSessao } from '../Sessao';
 import { Botao, Titulo, Vazio } from '../ui';
+import { novoId } from '../../lib/id';
 
 export function GradeColecao({ cartas, raridades }: { cartas: CartaLista[]; raridades: RaridadeColecao[] }) {
   const { usuario } = useSessao();
@@ -65,7 +66,7 @@ export function GradeColecao({ cartas, raridades }: { cartas: CartaLista[]; rari
 }
 
 function DialogoLote({ cartas, fechar, aoSalvar }: { cartas: CartaLista[]; fechar: () => void; aoSalvar: (n: number) => void }) {
-  const [itens, setItens] = useState(() => cartas.map(c => ({ id: crypto.randomUUID(), carta: c, quantidade: '1', preco: '' })));
+  const [itens, setItens] = useState(() => cartas.map(c => ({ id: novoId(), carta: c, quantidade: '1', preco: '' })));
   const [comum, setComum] = useState({ condicao: 'NM', data: hoje(), loja: '' });
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);

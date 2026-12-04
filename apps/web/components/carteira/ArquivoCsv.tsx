@@ -8,6 +8,7 @@ import { acabamento, data, decimal, hoje, IDIOMAS, num } from '../../lib/formato
 import { resolverLinhas, type Resolvida } from '../../lib/importacao';
 import { Dialogo } from '../Dialogo';
 import { Botao } from '../ui';
+import { novoId } from '../../lib/id';
 
 interface Previa { novas: Resolvida[]; repetidas: number; erros: string[] }
 
@@ -45,7 +46,7 @@ export function ArquivoCsv({ dados, aoImportar }: { dados: DadosCarteira; aoImpo
     try {
       // Compras antes de saídas na mesma data: o banco confere o saldo na ordem dos lançamentos.
       const ordem = [...previa.novas].sort((a, b) => a.day.localeCompare(b.day) || Number(a.kind !== 'buy') - Number(b.kind !== 'buy'));
-      const total = await registrar(ordem.map(i => ({ id: crypto.randomUUID(), variant_id: i.variant_id, kind: i.kind, quantity: i.quantity, unit_brl: i.unit_brl, day: i.day, condition: i.condition, grader: i.grader, grade: i.grade, store: i.store, notes: i.notes })));
+      const total = await registrar(ordem.map(i => ({ id: novoId(), variant_id: i.variant_id, kind: i.kind, quantity: i.quantity, unit_brl: i.unit_brl, day: i.day, condition: i.condition, grader: i.grader, grade: i.grade, store: i.store, notes: i.notes })));
       setPrevia(null);
       setAviso(`${num(total)} lançamentos importados.`);
       aoImportar();

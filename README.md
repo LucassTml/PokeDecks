@@ -25,6 +25,8 @@ Depois da instalação, dê dois cliques em **Ligar PokeDecks.bat**, na pasta do
 
 Para desligar tudo, dois cliques em **Desligar PokeDecks.bat**. Os dados ficam guardados.
 
+Para usar em outro computador da casa e abrir o site pelos celulares da rede: **Ligar PokeDecks na rede.bat**, mais as ferramentas da pasta `ferramentas` (liberar o firewall, exportar e importar os dados). Passo a passo em [docs/rede-local.md](docs/rede-local.md).
+
 ## Rodar do zero
 
 Precisa de Node 22 ou mais novo, Python 3.12 e Docker Desktop ligado. O passo a passo completo, com a carga inicial dos dados, está em [docs/rodar.md](docs/rodar.md). Resumo:

@@ -92,6 +92,11 @@ export function Scanner() {
 
   async function ligar() {
     setCartas(null);
+    // O navegador só libera a câmera em https ou no próprio computador (localhost); pela rede local, use a foto.
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setSituacao('A câmera só funciona com o site aberto no próprio computador do PokeDecks. Daqui, use Enviar foto: no celular, ela abre a câmera.');
+      return;
+    }
     try {
       fluxo.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false });
       setLigada(true);
