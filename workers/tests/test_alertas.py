@@ -14,11 +14,14 @@ def test_condicoes():
 
 
 def test_mensagens_em_portugues():
-    base = dict(name="Pikachu", number="25", set_name="151", finish="holo", price_brl=1234.5, threshold=1300, score=80, level="Atenção", change_7=-.123)
+    base = dict(name="Pikachu", number="025", official=165, set_name="151", finish="holo", price_brl=1234.5, threshold=1300, score=80,
+                level="Atenção", change_7=-.123)
     assert moeda(1234.5) == "R$ 1.234,50"
-    assert "R$ 1.234,50" in mensagem(base | {"kind": "below"})[1] and "selo desta carta é Atenção" in mensagem(base | {"kind": "below"})[1]
+    abaixo = mensagem(base | {"kind": "below"})[1]
+    assert abaixo.startswith("Pikachu 025/165 · 151 · Holo\n") and "R$ 1.234,50" in abaixo and "Selo da carta: Atenção." in abaixo
     assert "caiu 12,3% em 7 dias" in mensagem(base | {"kind": "drop_pct"})[1]
-    assert "Confiável (80/100)" in mensagem(base | {"kind": "seal_green", "level": "Confiável"})[1]
+    verde = mensagem(base | {"kind": "seal_green", "level": "Confiável"})[1]
+    assert "Confiável (80/100)" in verde and "Selo da carta" not in verde
 
 
 def test_canais_sem_credencial_ficam_desligados(monkeypatch):

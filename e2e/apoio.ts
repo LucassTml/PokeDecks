@@ -1,12 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import { Client } from 'pg';
 import { expect, test as base, type Page } from '@playwright/test';
 
 /** Chaves do Supabase local, lidas na hora e nunca gravadas em arquivo. Recusa qualquer endereço que não seja desta máquina. */
 function chaves() {
-  const saida = execFileSync('npx', ['supabase', 'status', '-o', 'env', '--workdir', 'db'], { encoding: 'utf8', shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'ignore'] });
+  const saida = execSync('npx supabase status -o env --workdir db', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const v = Object.fromEntries([...saida.matchAll(/^([A-Z_]+)="?([^"\r\n]*)"?/gm)].map(m => [m[1], m[2]]));
   if (!/^(127\.0\.0\.1|localhost)$/.test(new URL(v.API_URL).hostname)) throw new Error('Os testes só rodam contra o Supabase local.');
   return v;

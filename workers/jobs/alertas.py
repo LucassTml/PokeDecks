@@ -25,8 +25,13 @@ def condicao(tipo: str, limite, preco, nivel: str | None, variacao_7) -> bool | 
     return None if variacao_7 is None else float(variacao_7) <= -float(limite) / 100
 
 
+ACABAMENTOS = {"normal": "Normal", "holo": "Holo", "reverse": "Reverse holo", "firstedition": "1ª edição", "wpromo": "Promo W",
+               "1st edition holo": "1ª edição holo"}
+
+
 def mensagem(r: dict) -> tuple[str, str]:
-    carta = f"{r['name']} ({r['number']}, {r['set_name']}, {r['finish']})"
+    numero = f"{r['number']}/{r['official']}" if r.get("official") else r["number"]
+    carta = f"{r['name']} {numero} · {r['set_name']} · {ACABAMENTOS.get(r['finish'], r['finish'])}"
     if r["kind"] == "below":
         texto = f"O preço está em {moeda(r['price_brl'])}, no seu limite de {moeda(r['threshold'])} ou abaixo dele."
     elif r["kind"] == "seal_green":
@@ -34,7 +39,7 @@ def mensagem(r: dict) -> tuple[str, str]:
     else:
         queda = f"{abs(float(r['change_7'])) * 100:.1f}".replace(".", ",")
         texto = f"O preço caiu {queda}% em 7 dias e está em {moeda(r['price_brl'])}."
-    aviso = "" if r["level"] == "Confiável" else f" Atenção: o selo desta carta é {r['level']}."
+    aviso = "" if r["level"] == "Confiável" else f"\nSelo da carta: {r['level']}. Confira os motivos na página antes de comprar."
     return f"PokeDecks: {r['name']}", f"{carta}\n{texto}{aviso}"
 
 
@@ -42,7 +47,7 @@ def alertas(conexao, run: Execucao) -> None:
     """Dispara na passagem da condição e só rearma quando ela deixa de valer: não repete aviso todo dia."""
     endereco = os.getenv("SITE_URL", "").rstrip("/")
     for r in conexao.execute("""
-            select a.*, m.price_brl, m.level, m.score, m.change_7, c.id as card_id, c.name, c.number, s.name as set_name, v.finish, p.email_alerts
+            select a.*, m.price_brl, m.level, m.score, m.change_7, c.id as card_id, c.name, c.number, s.name as set_name, s.official, v.finish, p.email_alerts
             from alerts a join variant_market m using (variant_id) join card_variants v on v.id = a.variant_id
             join cards c on c.id = v.card_id join sets s on s.id = c.set_id left join profiles p using (user_id)
             where a.active""").fetchall():
