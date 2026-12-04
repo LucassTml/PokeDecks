@@ -101,18 +101,19 @@ function LigarBanco {
   Dizer 'Banco pronto.'
 }
 
-# A versão para a rede é o build de produção com o banco atrás do próprio site. Só refaz quando o código muda.
-function PrepararBuildDaRede {
+# Versão de produção do site (o modo de desenvolvimento leva segundos por página), com o banco atrás do próprio
+# site, o que serve tanto para este computador quanto para a rede. Só refaz quando o código muda.
+function PrepararBuild {
   $id = Join-Path $raiz 'apps\web\.next\BUILD_ID'
-  $marca = Join-Path $pasta 'build-rede.txt'
+  $marca = Join-Path $pasta 'build.txt'
   $cabeca = try { (git rev-parse HEAD 2>$null) } catch { '' }
   $mudancas = try { (git status --porcelain -- apps/web 2>$null) -join ';' } catch { '' }
   $versao = "$cabeca|$mudancas"
   if ((Test-Path $marca) -and (Test-Path $id) -and (Get-Content $marca -Raw) -eq "$versao|$(Get-Content $id -Raw)") {
-    Dizer 'Versão do site para a rede já está pronta.'
+    Dizer 'Site já preparado.'
     return
   }
-  Dizer 'Preparando a versão do site para a rede (1 a 3 minutos, só quando o código muda)...'
+  Dizer 'Preparando o site (1 a 3 minutos, só na primeira vez e quando o código muda)...'
   $env:NEXT_PUBLIC_SUPABASE_PELO_SITE = '1'
   npm run -s build *> (Join-Path $pasta 'build.log')
   $falhou = $LASTEXITCODE
@@ -139,11 +140,10 @@ function Ligar {
     if ($Rede) { Falhar "A porta $porta está ocupada por outro programa. Use Desligar PokeDecks.bat (ou feche o programa) e rode de novo." }
     Dizer "O site já estava no ar em $site."
   }
-  elseif ($Rede) {
-    PrepararBuildDaRede
-    $processos += Abrir 'site' "npx next start apps/web -p $porta" 'rede'
+  else {
+    PrepararBuild
+    $processos += Abrir 'site' "npx next start apps/web -p $porta" $modo
   }
-  else { $processos += Abrir 'site' 'npm run dev' 'local' }
 
   # Links dos alertas por e-mail apontam para o endereço que os outros aparelhos usam.
   $endereco = if ($Rede -and $ip) { "`$env:SITE_URL = 'http://${ip}:$porta'; " } else { '' }
