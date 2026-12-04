@@ -35,3 +35,11 @@ test('mantém o link do produto quando o MYP não responde', async ({ page }) =>
   await page.getByRole('button', { name: 'Fechar consulta ao MYP Cards' }).click();
   await expect(botao(page)).toBeVisible();
 });
+
+test('carta sem vínculo não oferece o MYP e mostra as outras fontes', async ({ page }) => {
+  await page.route('https://mypcards.com/**', r => r.abort());
+  await page.goto('/carta/pt-sv03.5-001');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(botao(page)).toHaveCount(0);
+  await expect(page.getByText('Liga Pokémon').first()).toBeVisible();
+});

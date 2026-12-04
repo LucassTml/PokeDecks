@@ -22,7 +22,7 @@ def test_mensagens_em_portugues():
 
 
 def test_canais_sem_credencial_ficam_desligados(monkeypatch):
-    for nome in ("SMTP_HOST", "TELEGRAM_BOT_TOKEN", "LLM_PROVIDER"):
+    for nome in ("SMTP_HOST", "TELEGRAM_BOT_TOKEN", "LLM_PROVIDER", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(nome, raising=False)
     with pytest.raises(CanalDesligado):
         enviar_email("a@b.c", "x", "y")
@@ -30,6 +30,15 @@ def test_canais_sem_credencial_ficam_desligados(monkeypatch):
         enviar_telegram("1", "y")
     with pytest.raises(LLMIndisponivel):
         provedor()
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    with pytest.raises(LLMIndisponivel, match="ANTHROPIC_API_KEY"):
+        provedor()
+
+
+def test_variavel_vazia_vale_o_padrao(monkeypatch):
+    from workers.rede import Cliente
+    monkeypatch.setenv("TCGDEX_INTERVALO", "")
+    assert Cliente("tcgdex", arquivar=False).intervalo == 0.12
 
 
 class FalsoLLM:

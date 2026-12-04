@@ -137,7 +137,7 @@ def fichas(conexao, run: Execucao, *, limite: int | None = None, colecoes: list[
         except (FonteIndisponivel, ValidationError, KeyError):
             return None             # uma ficha ruim não derruba o lote; fica para a próxima execução
 
-    with ThreadPoolExecutor(int(os.getenv("TCGDEX_CONCURRENCY", "4"))) as grupo:
+    with ThreadPoolExecutor(int(os.getenv("TCGDEX_CONCURRENCY") or "4")) as grupo:
         pendentes: list = []
         try:
             for ficha in grupo.map(ler, fila):

@@ -1,4 +1,4 @@
-"""Interface única para LLM. O provedor vem de LLM_PROVIDER; sem ele, as funções ficam desligadas.
+"""Interface única para LLM. O provedor vem de LLM_PROVIDER; sem a chave dele, as funções ficam desligadas.
 
 Usos permitidos: sugerir mapeamento, explicar em texto e converter busca em filtros. Nunca calcular preço.
 """
@@ -45,9 +45,12 @@ class Anthropic:
 
 
 def provedor() -> ProvedorLLM:
-    nome = os.getenv("LLM_PROVIDER", "").strip().lower()
-    if not nome:
-        raise LLMIndisponivel("LLM desligado: defina LLM_PROVIDER no .env.")
+    nome = (os.getenv("LLM_PROVIDER") or "anthropic").strip().lower()
     if nome != "anthropic":
         raise LLMIndisponivel(f"Provedor desconhecido: {nome}.")
-    return Anthropic(os.getenv("LLM_MODEL") or "claude-opus-5-5")
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise LLMIndisponivel("LLM desligado: defina ANTHROPIC_API_KEY no .env.")
+    try:
+        return Anthropic(os.getenv("LLM_MODEL") or "claude-opus-5-5")
+    except ImportError as erro:
+        raise LLMIndisponivel("Instale workers/requirements-llm.txt para usar o LLM.") from erro

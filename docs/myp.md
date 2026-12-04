@@ -1,12 +1,21 @@
 # Preço incorporado do MYP Cards
 
-Consulta realizada em 03/12/2026. O MYP oferece um trecho de incorporação com um marcador `data-myp-carta` e um script assíncrono. A leitura do script público confirmou que ele aceita IDs numéricos de até dez dígitos, localiza os marcadores no documento e insere um iframe em `/embed/carta/{id}`. O script ajusta a altura do iframe por mensagem e marca o elemento que já processou. [Script do MYP](https://mypcards.com/js/embed.js)
+O MYP Cards oferece um trecho de incorporação: um marcador `data-myp-carta` e o script `https://mypcards.com/js/embed.js`, que troca o marcador por um iframe de `https://mypcards.com/embed/carta/{id}` e ajusta a altura por mensagem. [Script do MYP](https://mypcards.com/js/embed.js)
 
-O produto pode agrupar anúncios de idiomas, condições e acabamentos diferentes. A consulta abre o widget do produto e oferece o link para conferir as ofertas. O PokeDecks usa o widget apenas para exibição. O histórico, o selo e a carteira dependem de leituras com moeda, data e variante identificadas.
+O robots.txt do MYP proíbe `/api/` e o agente ClaudeBot. Por isso o PokeDecks não coleta nada do MYP: o widget é só uma consulta, carregada pelo navegador de quem pede.
+
+## Como o PokeDecks usa
+
+- O botão "Consultar preço no MYP Cards" aparece só em cartas com vínculo aprovado no admin (Admin › MYP). Sem clique, nada do MYP é carregado.
+- O clique mostra o quadro oficial `https://mypcards.com/embed/carta/{id}` num iframe direto. O script não é usado: dentro de um documento isolado, o quadro ficava em branco, e o iframe direto dispensa liberar script de terceiro na política de segurança do site (só `frame-src https://mypcards.com`).
+- A altura vem da mensagem `myp-widget-altura` que o quadro envia, aceita só da origem `https://mypcards.com` e do próprio iframe.
+- Se o quadro não responder em 10 segundos, aparece "O MYP Cards está indisponível agora", e o link "Abrir no MYP Cards" continua lá. As demais fontes da página não dependem do MYP.
+- Trocar de carta desmonta o quadro anterior; cada carta abre o próprio produto.
+- O valor do MYP não entra no histórico, no selo nem na carteira: o produto do MYP pode reunir idiomas, estados e acabamentos diferentes.
 
 ## Vínculos conferidos
 
-Os produtos abaixo coincidem em nome, coleção e numeração impressa com o catálogo em português. O TCGdex indica acabamento holo nos três casos. O idioma do anúncio individual pode variar no MYP.
+Os produtos abaixo coincidem em nome, coleção e numeração impressa com o catálogo em português. Ficam em `workers/config/myp.toml` e entram no banco com `python -m workers myp`. Novos vínculos são feitos no admin, conferindo a página do produto.
 
 | Carta | Catálogo PT | Produto MYP |
 | --- | --- | --- |
@@ -14,8 +23,7 @@ Os produtos abaixo coincidem em nome, coleção e numeração impressa com o cat
 | Pikachu ex 238/191 · Fagulhas Impetuosas | [sv08-238](https://api.tcgdex.net/v2/pt/cards/sv08-238) | [253484](https://mypcards.com/pokemon/produto/253484/pikachu-ex) |
 | Charizard ex 199/165 · 151 | [sv03.5-199](https://api.tcgdex.net/v2/pt/cards/sv03.5-199) | [206072](https://mypcards.com/pokemon/produto/206072/charizard-ex) |
 
-## Navegação e disponibilidade
+## Testes
 
-Apenas uma escolha explícita do colecionador carrega o script. Cada abertura usa um documento isolado para o produto selecionado. A troca de carta desmonta esse documento e mantém separados os marcadores e as mensagens de cada consulta. O link público do produto fica disponível enquanto o preço carrega e em caso de indisponibilidade.
-
-O script respondeu à consulta direta. A solicitação automatizada do iframe de exemplo recebeu uma verificação de navegador do provedor. O teste de integração pode verificar o ID correto, a navegação e o link de contingência com respostas controladas. A exibição das ofertas depende de o MYP atender ao navegador do visitante.
+- No navegador do app, em 04/12/2026, o quadro real abriu com o preço do produto na carta Charizard ex 199/165.
+- `e2e/myp.spec.ts` simula o MYP (a rede é interceptada): confere o ID certo ao navegar entre duas cartas com vínculo, a altura enviada pelo quadro e a mensagem de indisponibilidade quando o MYP não responde. Carta sem vínculo não mostra o botão.

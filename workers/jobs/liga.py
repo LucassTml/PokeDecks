@@ -248,6 +248,9 @@ def atender_pedido(conexao, fonte: Liga) -> str | None:
 def fila(conexao, *, uma_vez: bool = False, pausa: float = 2.0) -> None:
     """Worker dedicado: um único processo atende a fila e mantém o ritmo global com a fonte."""
     if not reservar_fila(conexao):
+        if uma_vez:                 # agendamento: o worker dedicado já está cuidando da fila
+            print("fila: outro processo já atende a fila da Liga.")
+            return
         raise SystemExit("Já existe um processo atendendo a fila da Liga.")
     # Pedidos interrompidos por um worker que caiu voltam para a fila.
     conexao.execute("update collection_requests set status = 'queued' where status = 'running'")

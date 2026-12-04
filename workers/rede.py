@@ -97,7 +97,7 @@ class Cliente:
         self.dormir, self.relogio = dormir, relogio
         nome = fonte.upper()
         self.agente = os.getenv(f"{nome}_USER_AGENT") or os.getenv("COLETOR_USER_AGENT") or self.cfg["user_agent"]
-        pedido = float(os.getenv(f"{nome}_INTERVALO", self.cfg["intervalo"]))
+        pedido = float(os.getenv(f"{nome}_INTERVALO") or self.cfg["intervalo"])
         self.intervalo = max(pedido, self.cfg.get("intervalo_minimo", 0.0))
         cabecalhos = {"User-Agent": self.agente}
         # Credencial de acesso concedida pela própria fonte (ex.: liberação combinada com a Liga).

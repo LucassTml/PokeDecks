@@ -73,9 +73,9 @@ def enviar_email(destino: str, assunto: str, corpo: str) -> None:
     if not servidor:
         raise CanalDesligado("SMTP não configurado.")
     carta = EmailMessage()
-    carta["From"], carta["To"], carta["Subject"] = os.getenv("SMTP_FROM", "PokeDecks <avisos@localhost>"), destino, assunto
+    carta["From"], carta["To"], carta["Subject"] = os.getenv("SMTP_FROM") or "PokeDecks <avisos@localhost>", destino, assunto
     carta.set_content(corpo)
-    with smtplib.SMTP(servidor, int(os.getenv("SMTP_PORT", "587")), timeout=20) as conexao:
+    with smtplib.SMTP(servidor, int(os.getenv("SMTP_PORT") or "587"), timeout=20) as conexao:
         if os.getenv("SMTP_USER"):
             conexao.starttls()
             conexao.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
@@ -103,7 +103,7 @@ def enviar_push(inscricoes: list[dict], assunto: str, corpo: str, remover) -> No
         try:
             webpush({"endpoint": i["endpoint"], "keys": {"p256dh": i["p256dh"], "auth": i["auth"]}},
                     json.dumps({"title": assunto, "body": corpo}), vapid_private_key=chave,
-                    vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "mailto:avisos@localhost")})
+                    vapid_claims={"sub": os.getenv("VAPID_SUBJECT") or "mailto:avisos@localhost"})
             enviados += 1
         except WebPushException as erro:
             if erro.response is not None and erro.response.status_code in (404, 410):

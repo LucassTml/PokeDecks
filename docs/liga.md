@@ -1,17 +1,49 @@
 # Liga Pokémon
 
-Em 03/12/2026 às 18h56 UTC, `GET https://www.ligapokemon.com.br/robots.txt` devolveu HTTP 403, com `Cf-Mitigated: challenge` e o título HTML “Just a moment...”. A investigação parou nessa resposta. A execução produziu zero páginas de carta, zero associações verificadas e zero preços da Liga. O próximo job consulta as regras novamente. [robots.txt da Liga](https://www.ligapokemon.com.br/robots.txt)
+## Acesso
 
-O recorte de validação usa os códigos TCGdex `pt/me04`, `pt/me05`, `pt/me06` e `ja/S12a`. A meta de 90% exige dividir o número de cartas distintas com correspondência confirmada pelo total de cartas do recorte. Links de busca e sugestões pendentes ficam fora do numerador.
+Na primeira consulta, em 03/12/2026, o robots.txt respondeu com desafio de navegador (HTTP 403). O coletor parou e registrou o bloqueio, como manda o briefing. Nas consultas seguintes o robots.txt respondeu normalmente, e a coleta seguiu as regras dele:
 
-A busca para o colecionador usa o nome codificado na query `?view=cards/search&card=...`. A existência de resultados depende da Liga. A própria operadora descreve os preços do seu aplicativo como preços de lojas. A presença de uma API pública, histórico de vendas, contagem de vendedores, horários da fonte e preços de produtos lacrados permanece por verificar. [LigaPkm no Google Play](https://play.google.com/store/apps/details?id=br.com.ligapokemon)
+- **Ritmo:** o robots.txt pede 360 segundos entre requisições. O cliente lê esse valor e usa o maior entre ele e o de `workers/config/coleta.toml`. O próximo horário permitido fica no banco (`source_state`), compartilhado por fila, rodízio e importações.
+- **Rotas proibidas** não são pedidas. A página de histórico está entre elas.
+- **Bloqueio** (desafio, 403, 429) encerra a execução como `blocked` em `job_runs` e pausa a fonte por 60 minutos. Nada é contornado.
+- **Identificação:** User-Agent genérico por padrão. Se a Liga liberar o coletor por identificação, use `LIGA_USER_AGENT` ou `LIGA_AUTH_HEADER` e `LIGA_AUTH_VALUE` no `.env`.
 
-## Leitura e mapeamento
+## Páginas lidas
 
-O adaptador guarda a resposta HTTP em gzip antes da leitura dos campos. Confere o robots.txt, espera entre consultas, respeita o intervalo informado pela fonte e interrompe a execução em bloqueios. Um erro de layout também impede a gravação de preços. A data de coleta identifica o instante em que o PokeDecks leu a página.
+O layout fica em `workers/config/liga.toml`. Se a Liga mudar a página, ajuste só esse arquivo e rode `python -m workers liga-reprocessar --dia AAAA-MM-DD` para reler as respostas brutas do dia, sem nova requisição.
 
-Na busca, o parser extrai links de cartas e tenta identificar o nome e a numeração no próprio resultado. A correspondência automática exige nome, número, coleção, idioma e acabamento compatíveis e um único resultado exato. A busca aproximada apenas propõe um vínculo para revisão. O admin deve confirmar se a URL corresponde à impressão, ao idioma e ao acabamento em questão antes de associar preços à variante. Quando uma página reúne vários idiomas ou acabamentos sem filtro estável, use o link apenas para consulta externa.
+| Página | Variável na página | O que dá |
+|---|---|---|
+| Edições | `jsonEditions` | código de cada coleção na Liga e data de lançamento; liga cada coleção do catálogo ao código pela data (até 150 dias de distância) e pelo nome. Também alimenta o calendário com lançamentos anunciados |
+| Coleção (`?view=cards/search&card=ed=CODIGO`) | `cardsjson` | todas as cartas da coleção com nome, número e menor, médio e maior preço publicados. Confirma o vínculo de cada carta (nome, número e coleção iguais) e grava o preço de uma vez |
+| Carta (`?view=cards/card&card=...&ed=...&num=...`) | `cards_editions`, `cards_stock` | impressões da carta, preço publicado, resumo de vendas dos últimos 3 meses e anúncios de loja com preço, estado, idioma, acabamento e vendedor |
 
-A leitura de preços reconhece campos de mínimo, médio e máximo em reais, quando explicitamente identificados na página, e ofertas agregadas BRL de um único produto em JSON-LD. Esses formatos têm testes locais. O layout atual da Liga Pokémon ainda precisa de validação em uma resposta legítima de carta. Os identificadores de preço também têm precedente no código publicado para a plataforma LigaMagic. [Exemplo de parser da plataforma Liga](https://github.com/fenexomega/ligamagic-card-price-searcher/blob/master/main.py)
+Antes de gravar, a página da carta é conferida: nome, código da coleção e número precisam bater com o catálogo. Página que não bate não gera preço.
 
-A fixture de bloqueio contém somente o título e o cabeçalho observados, retirando os identificadores efêmeros do desafio. As fixtures de ofertas e resultados são exemplos sintéticos exclusivos dos testes. Para validar a cobertura operacional, aguarde uma coleta permitida, confira uma amostra com a página original, preserve a resposta gzip e revise as correspondências no admin. O arquivo de configuração `workers/liga.toml` concentra os limites de acesso e de correspondência.
+### Anúncios
+
+- Só venda direta de loja. Leilão fica de fora: lance não é preço.
+- Estados M e NM contam juntos ("NM ou melhor"); depois SP, MP, HP e D.
+- Idioma e acabamento vêm do anúncio. Cartas assinadas, alteradas, com erro de impressão ou gigantes não entram.
+- Por estado, o PokeDecks guarda menor, médio e maior preço, número de anúncios, de vendedores e a fatia do maior vendedor (usada no selo).
+
+### Vendas
+
+A página da carta publica, por impressão, um resumo das vendas dos últimos 3 meses: menor, médio e maior preço e uma faixa de quantidade ("mais de 10 unidades"). O PokeDecks grava esse resumo como preço vendido, com a faixa. A lista venda por venda exige login e a página de histórico é proibida pelo robots.txt: nenhuma das duas é lida. Por isso o gráfico de preço da Liga é feito das leituras do próprio PokeDecks.
+
+## Mapeamento
+
+1. **Pela coleção:** a página da coleção confirma nome, número e coleção de cada carta. Vínculos assim entram aprovados.
+2. **Pela carta:** quando a coleção não foi lida, o link é montado pelo código da coleção e o número, e a primeira leitura confere a página.
+3. **Aproximado:** sem correspondência exata, a busca da Liga propõe candidatos (nota mínima 0,74). Ficam pendentes até alguém aprovar no admin. A IA, se ligada, só sugere; quem aprova é o admin.
+4. **Cartas japonesas sem nome em inglês:** vale a numeração, se pelo menos 20 cartas da coleção foram comparadas e 95% delas batem.
+
+Links de busca e sugestões pendentes não contam como mapeados. A cobertura aparece em Admin › Coletores.
+
+## Situação em 04/12/2026
+
+- 7 coleções lidas pela página da coleção, com 1.157 de 1.185 cartas mapeadas (97,6%). As demais aparecem como pendentes no admin.
+- Coleta no clique testada de ponta a ponta numa carta real: pedido na fila, leitura da página, 4 preços gravados, selo e preço justo recalculados.
+- Uma página real (Charizard ex 199/165, coleção 151) está recortada em `workers/tests/fixtures/liga/reais/` e cobre o parser. As outras fixtures são sintéticas e estão marcadas como tal.
+- Com 6 minutos por página, a leitura de todas as coleções leva dias. A ordem é: pedidos de quem abriu a carta, depois cartas em carteiras, desejos e mais vistas, depois o rodízio.

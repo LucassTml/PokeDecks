@@ -1,0 +1,77 @@
+# Agendamento das fontes abertas e dos cálculos. A Liga tem workflow próprio (liga.yml), com um processo por vez.
+# Cada execução fica registrada em job_runs e aparece em Admin › Coletores.
+# Secrets: DATABASE_URL (obrigatório) e, se usados, SITE_URL, SMTP_*, TELEGRAM_BOT_TOKEN, VAPID_*, ANTHROPIC_API_KEY.
+name: Coleta
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'      # semanal: catálogo, espécies e códigos das coleções na Liga
+    - cron: '30 7 * * *'     # diária: câmbio, fichas, preços internacionais, lacrados, Japão e histórico
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: 'Jobs separados por ponto e vírgula (python -m workers <job>)'
+        required: true
+        default: 'calculos'
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  SITE_URL: ${{ secrets.SITE_URL }}
+  SMTP_HOST: ${{ secrets.SMTP_HOST }}
+  SMTP_PORT: ${{ secrets.SMTP_PORT }}
+  SMTP_USER: ${{ secrets.SMTP_USER }}
+  SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+  SMTP_FROM: ${{ secrets.SMTP_FROM }}
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+  VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  RAW_DIR: .raw
+  PYTHONUTF8: '1'
+
+jobs:
+  coleta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: workers/requirements*.txt
+      - run: pip install -r workers/requirements.txt
+
+      - name: Rodar
+        env:
+          AGENDA: ${{ github.event.schedule }}
+          MANUAL: ${{ inputs.jobs }}
+        run: |
+          case "$AGENDA" in
+            '0 6 * * 1')  jobs='catalogo;especies;liga-colecoes' ;;
+            '30 7 * * *') jobs='cambio;fichas;internacional;lacrados;japao;historico' ;;
+            *)            jobs="$MANUAL" ;;
+          esac
+          falhou=0
+          IFS=';' read -ra lista <<< "$jobs"
+          for job in "${lista[@]}"; do
+            python -m workers $job || falhou=1   # uma fonte com problema não impede as outras
+          done
+          exit $falhou
+
+      # Selo, preço justo, índices, carteiras e alertas depois de cada coleta, mesmo que uma fonte tenha falhado.
+      - name: Cálculos
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: python -m workers calculos
+
+      - name: Guardar respostas brutas
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bruto-${{ github.run_id }}
+          path: .raw
+          retention-days: 14
+          if-no-files-found: ignore

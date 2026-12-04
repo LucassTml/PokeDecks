@@ -1,0 +1,71 @@
+# Liga Pokémon: um processo por vez, porque o ritmo pedido pelo robots.txt (6 min entre páginas) vale para o coletor todo.
+# Quando houver um worker dedicado rodando `python -m workers fila`, desligue o agendamento da fila abaixo.
+# Secrets: DATABASE_URL (obrigatório) e, se a Liga liberar o coletor por identificação, LIGA_USER_AGENT, LIGA_AUTH_HEADER e LIGA_AUTH_VALUE.
+name: Liga
+
+on:
+  schedule:
+    - cron: '0 9 * * *'      # diária: rodízio das coleções
+    - cron: '15 */6 * * *'   # a cada 6 h: cartas em carteiras, desejos e mais vistas
+    - cron: '*/30 * * * *'   # pedidos feitos ao abrir uma carta
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'Job da Liga (python -m workers <job>)'
+        required: true
+        default: 'liga --prioritarias'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: liga
+  cancel-in-progress: false
+
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  LIGA_USER_AGENT: ${{ secrets.LIGA_USER_AGENT }}
+  LIGA_AUTH_HEADER: ${{ secrets.LIGA_AUTH_HEADER }}
+  LIGA_AUTH_VALUE: ${{ secrets.LIGA_AUTH_VALUE }}
+  RAW_DIR: .raw
+  PYTHONUTF8: '1'
+
+jobs:
+  liga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: workers/requirements*.txt
+      - run: pip install -r workers/requirements.txt
+
+      - name: Rodar
+        env:
+          AGENDA: ${{ github.event.schedule }}
+          MANUAL: ${{ inputs.job }}
+        run: |
+          case "$AGENDA" in
+            '0 9 * * *')    job='liga' ;;
+            '15 */6 * * *') job='liga --prioritarias' ;;
+            '*/30 * * * *') job='fila --uma-vez' ;;
+            *)              job="$MANUAL" ;;
+          esac
+          python -m workers $job
+
+      # A fila já recalcula cada carta lida; o rodízio recalcula tudo no fim.
+      - name: Cálculos
+        if: ${{ !cancelled() && github.event.schedule != '*/30 * * * *' }}
+        run: python -m workers calculos
+
+      - name: Guardar respostas brutas
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: liga-bruto-${{ github.run_id }}
+          path: .raw
+          retention-days: 14
+          if-no-files-found: ignore
