@@ -8,6 +8,14 @@ export interface CartaLista {
   variant_id: string | null; finish: string | null; price_brl: number | null; min_brl: number | null; max_brl: number | null;
   source: string | null; kind: string | null; captured_at: string | null; change_7: number | null; change_30: number | null;
   sparkline: number[] | null; score: number | null; level: Nivel | null; reasons: string[] | null; partial: boolean | null; fair_brl: number | null;
+  image_alt_source: string | null;
+}
+export interface GuiaCompra {
+  variant_id: string; current_brl: number | null; current_kind: 'nm' | 'geral' | null; current_at: string | null;
+  reference_brl: number | null; reference_kind: 'vendas_3m' | 'justo_vendas' | 'mediana_30' | null; good_brl: number | null;
+  status: 'bom' | 'perto' | 'acima' | 'sem_referencia' | 'sem_preco'; launch_day: number | null; expected_change: number | null; wait: boolean | null;
+  id: string; name: string; number: string; language: Idioma; image: string | null; set_id: string; set_name: string; official: number | null;
+  rarity: string | null; finish: string; level: Nivel | null; score: number | null; release_date?: string | null;
 }
 export interface Colecao {
   id: string; tcg_id: string; language: Idioma; name: string; name_en: string | null; series: string | null; series_id: string | null;
@@ -36,7 +44,7 @@ export interface Venda { id: string; variant_id: string; source: string; sold_at
 export interface SeloDia { variant_id: string; day: string; score: number; level: Nivel; source: string }
 export interface Vinculo { variant_id: string; source: string; external_id: string | null; url: string | null; status: string }
 export interface Oportunidade {
-  opportunity: 'compra' | 'queda_referencia' | 'importacao'; opportunity_source: string; opportunity_brl: number; reference_brl: number;
+  opportunity: 'compra' | 'queda_referencia' | 'queda_liga' | 'importacao'; opportunity_source: string; opportunity_brl: number; reference_brl: number;
   discount: number; reason: string; updated_at: string; id: string; name: string; number: string; language: Idioma; image: string | null;
   set_name: string; rarity: string | null; variant_id: string; finish: string; level: Nivel; score: number; sparkline: number[];
   price_brl: number; captured_at: string;

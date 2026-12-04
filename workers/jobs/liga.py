@@ -210,9 +210,13 @@ def gravar_colecao(conexao, colecao: str, codigo: str, itens: list, quando, run:
     run.somar("pendentes", sum(1 for c in cartas if ligadas.get(c["id"], (None, 0))[1] != 1))
 
 
-def rodizio(conexao, fonte: Liga) -> str | None:
-    """Próximo trabalho da Liga: pedido de quem abriu a carta, depois uma coleção, depois o rodízio por carta."""
+def rodizio(conexao, fonte: Liga, *, carta_antes: bool = False) -> str | None:
+    """Próximo trabalho da Liga: pedido de quem abriu a carta, depois uma coleção, depois o rodízio por carta.
+    Com `carta_antes`, a carta prioritária da fila (carteira, desejos, mais vistas) passa na frente da coleção: as
+    240 páginas por dia que o robots.txt permite não podem ir todas para coleções."""
     if conexao.execute("select 1 from collection_requests where status = 'queued' and source = 'liga' and priority = 0 limit 1").fetchone():
+        return atender_pedido(conexao, fonte)
+    if carta_antes and conexao.execute("select 1 from collection_requests where status = 'queued' and source = 'liga' limit 1").fetchone():
         return atender_pedido(conexao, fonte)
     colecao = proxima_colecao(conexao)
     if not colecao:
@@ -266,9 +270,10 @@ def fila(conexao, *, uma_vez: bool = False, pausa: float = 2.0) -> None:
     conexao.execute("update collection_requests set status = 'queued' where status = 'running'")
     conexao.execute("""update job_runs set status = 'failed', ended_at = now(), error = 'Interrompida: o processo foi encerrado.'
                        where status = 'running' and job in ('liga_sob_demanda', 'liga_colecao')""")
-    fonte = abrir_fonte(conexao)
+    fonte, vez = abrir_fonte(conexao), 0
     while True:
-        situacao = rodizio(conexao, fonte)
+        vez += 1
+        situacao = rodizio(conexao, fonte, carta_antes=vez % 2 == 0)
         if situacao == "blocked":
             # Parou: só volta a tentar depois da pausa pedida na configuração.
             time.sleep(0 if uma_vez else 60 * carregar("coleta")["rodizio"]["liga_pausa_bloqueio_minutos"])

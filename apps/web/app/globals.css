@@ -65,5 +65,28 @@
   .tabela tr:last-child td { @apply border-b-0; }
   .num, .tabela th.num { @apply text-right tabular-nums; }
   .osso { @apply animate-pulse rounded-lg bg-muted; }
+
+  /* Carta dentro de um link (.group): sobe, ganha sombra e um brilho atravessa a imagem. */
+  .carta-viva { transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.28s; }
+  .carta-viva::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-130%);
+    background: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / 0.38) 48%, transparent 62%);
+  }
+  .group:hover .carta-viva, .group:focus-visible .carta-viva { transform: translateY(-6px) rotate(-1.2deg) scale(1.03); box-shadow: 0 16px 30px -12px rgb(0 0 0 / 0.45); }
+  .group:hover .carta-viva::after, .group:focus-visible .carta-viva::after { transform: translateX(130%); transition: transform 0.7s ease-out; }
+
+  /* Imagem grande da carta: inclina acompanhando o ponteiro, com um reflexo no ponto de luz. */
+  .carta-3d { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .carta-3d[data-ativa] { transition: transform 0.08s linear; }
+  .carta-3d::after {
+    content: ''; position: absolute; inset: 0; border-radius: 4.5%; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+    background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / 0.35), transparent 55%);
+  }
+  .carta-3d[data-ativa]::after { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .carta-viva, .group:focus-visible .carta-viva { transform: none; }
+  .carta-viva::after, .carta-3d::after { display: none; }
+  .carta-3d { transform: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

@@ -1,6 +1,6 @@
 import { entrar, expect, semRolagemLateral, test } from './apoio';
 
-const PAGINAS = ['/', '/colecoes', '/colecao/pt-sv03.5', '/carta/pt-sv03.5-199', '/buscar?q=pikachu', '/mercado', '/calendario', '/comparar', '/fontes', '/conta', '/scanner', '/pokemon/6'];
+const PAGINAS = ['/', '/colecoes', '/colecao/pt-sv03.5', '/carta/pt-sv03.5-199', '/buscar?q=pikachu', '/mercado', '/calendario', '/comparar', '/fontes', '/conta', '/scanner', '/pokemon/6', '/comprar'];
 
 for (const tema of ['light', 'dark'] as const) test(`375 px sem rolagem lateral (${tema === 'light' ? 'claro' : 'escuro'})`, async ({ page }) => {
   await page.addInitScript(t => localStorage.setItem('pokedecks.tema', t), tema);

@@ -4,7 +4,9 @@ import type {
 } from './tipos';
 import { db, ler } from './supabase';
 
-export const CAMPOS_LISTA = 'id,tcg_id,set_id,set_name,series,release_date,official,language,name,name_en,number,number_sort,rarity,rarity_rank,category,types,illustrator,image,dex,variant_id,finish,price_brl,min_brl,max_brl,source,kind,captured_at,change_7,change_30,sparkline,score,level,reasons,partial,fair_brl';
+export const CAMPOS_LISTA = 'id,tcg_id,set_id,set_name,series,release_date,official,language,name,name_en,number,number_sort,rarity,rarity_rank,category,types,illustrator,image,dex,variant_id,finish,price_brl,min_brl,max_brl,source,kind,captured_at,change_7,change_30,sparkline,score,level,reasons,partial,fair_brl,image_alt_source';
+/** Campos da página Comprar (visão buy_list). */
+export const CAMPOS_GUIA = 'variant_id,current_brl,current_kind,current_at,reference_brl,reference_kind,good_brl,status,launch_day,expected_change,wait,id,name,number,language,image,set_id,set_name,official,rarity,finish,level,score';
 
 export interface DadosCarta {
   carta: CartaLista; variantes: Variante[]; mercado: Mercado[]; precos: PrecoAtual[]; historico: PontoPreco[]; volume: PontoVenda[]; vendas: Venda[];

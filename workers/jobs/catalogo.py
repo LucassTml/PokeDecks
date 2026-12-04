@@ -91,6 +91,38 @@ def catalogo(conexao, run: Execucao, *, colecoes: list[str] | None = None) -> No
     especies(conexao)
 
 
+TCGPLAYER_IMAGEM = "https://tcgplayer-cdn.tcgplayer.com/product/"
+
+
+def imagens(conexao, run: Execucao) -> None:
+    """Carta sem foto no TCGdex ganha uma de reserva: a mesma carta em inglês no TCGdex ou o produto no TCGplayer.
+    A própria foto, quando o TCGdex publicar, passa na frente sozinha."""
+    fonte = TCGdex()
+    em_ingles = {item["id"] for item in fonte.listar_colecoes("en")}
+    colecoes = conexao.execute("""select distinct s.tcg_id from cards c join sets s on s.id = c.set_id
+                                  where c.language = 'pt' and c.image is null and c.image_alt is null""").fetchall()
+    for s in colecoes:
+        if s["tcg_id"] not in em_ingles:
+            continue
+        try:
+            achadas = fonte.imagens_em_ingles(s["tcg_id"])
+        except FonteIndisponivel as erro:
+            run.parcial(str(erro))
+            continue
+        run.somar("ingles", conexao.execute("""
+            update cards c set image_alt = x.url, image_alt_source = 'tcgdex_en'
+            from unnest(%s::text[], %s::text[]) as x(id, url) where c.id = x.id and c.image is null""",
+            ([f"pt:{i}" for i in achadas], list(achadas.values()))).rowcount)
+    # O produto do TCGplayer é a impressão em inglês para cartas PT e a japonesa para cartas JA.
+    run.somar("tcgplayer", conexao.execute("""
+        update cards c set image_alt = %s || v.tcgplayer_id, image_alt_source = 'tcgplayer'
+        from (select distinct on (card_id) card_id, tcgplayer_id from card_variants where tcgplayer_id is not null
+              order by card_id, is_primary desc, id) v
+        where v.card_id = c.id and c.image is null and c.image_alt is null""", (TCGPLAYER_IMAGEM,)).rowcount)
+    run.somar("sem_imagem", conexao.execute(
+        "select count(*) as n from cards where image is null and image_alt is null").fetchone()["n"])
+
+
 def gravar_ficha(conexao, ficha: FichaCarta) -> None:
     with conexao.transaction(), conexao.cursor() as cur:
         cur.execute("""

@@ -33,7 +33,7 @@ export function GradeCartas({ cartas, mostrarColecao = false, acao }: { cartas: 
       {cartas.map((c, i) => (
         <li key={c.id} className="min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_340px]">
           <Link href={urlCarta(c.id, c.variant_id)} prefetch={false} className="group block">
-            <CartaImagem base={c.image} nome={c.name} prioridade={i < 5} className="transition-opacity group-hover:opacity-90" />
+            <CartaImagem base={c.image} nome={c.name} prioridade={i < 5} />
             <span className="mt-2 block truncate text-sm font-medium group-hover:underline">{c.name}</span>
             <span className="block truncate text-xs text-ink-3">{mostrarColecao ? `${c.set_name} · ` : ''}{numeroImpresso(c.number, c.official)} · {IDIOMAS[c.language]}</span>
             <span className="block truncate text-xs text-ink-3">{raridade(c.rarity)}</span>

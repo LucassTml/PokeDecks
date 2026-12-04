@@ -9,7 +9,7 @@ export function CartaImagem({ base, nome, tamanho = 'low', className = '', prior
   const [falhou, setFalhou] = useState(false);
   const src = imagem(base, tamanho);
   return (
-    <span className={`relative block aspect-[63/88] overflow-hidden rounded-[4.5%] bg-muted ${className}`}>
+    <span className={`carta-viva relative block aspect-[63/88] overflow-hidden rounded-[4.5%] bg-muted ${className}`}>
       {src && !falhou ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={nome} loading={prioridade ? 'eager' : 'lazy'} decoding="async" fetchPriority={prioridade ? 'high' : 'auto'}

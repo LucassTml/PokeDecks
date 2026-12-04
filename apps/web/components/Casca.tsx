@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BarChart3, CalendarDays, GitCompareArrows, Heart, House, LayoutGrid, Menu, Moon, ScanLine, Settings2, Sun, UserRound, Wallet, X } from 'lucide-react';
+import { BarChart3, CalendarDays, GitCompareArrows, Heart, House, LayoutGrid, Menu, Moon, ScanLine, Settings2, ShoppingCart, Sun, UserRound, Wallet, X } from 'lucide-react';
 import { Busca } from './Busca';
 import { ProvedorSessao, useSessao } from './Sessao';
 
@@ -11,7 +11,7 @@ const PRINCIPAL = [
   { href: '/mercado', nome: 'Mercado', icone: BarChart3 }, { href: '/carteira', nome: 'Carteira', icone: Wallet },
 ];
 const EXTRA = [
-  { href: '/desejos', nome: 'Desejos', icone: Heart }, { href: '/calendario', nome: 'Calendário', icone: CalendarDays },
+  { href: '/comprar', nome: 'Comprar', icone: ShoppingCart }, { href: '/desejos', nome: 'Desejos', icone: Heart }, { href: '/calendario', nome: 'Calendário', icone: CalendarDays },
   { href: '/comparar', nome: 'Comparar', icone: GitCompareArrows }, { href: '/scanner', nome: 'Escanear carta', icone: ScanLine },
 ];
 const ativa = (rota: string, href: string) => href === '/' ? rota === '/' : rota.startsWith(href)

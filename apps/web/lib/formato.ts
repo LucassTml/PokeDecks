@@ -54,7 +54,15 @@ export const urlCarta = (id: string, variante?: string | null) =>
   `/carta/${rota(id)}${variante ? `?v=${encodeURIComponent(variante.split('|').slice(1).join('|'))}` : ''}`;
 export const urlColecao = (id: string) => `/colecao/${rota(id)}`;
 export const buscaLiga = (nome: string) => `https://www.ligapokemon.com.br/?view=cards/search&card=${encodeURIComponent(nome)}`;
-export const imagem = (base: string | null, tamanho: 'low' | 'high' = 'low') => (base ? `${base}/${tamanho}.webp` : null);
+const TCGPLAYER = 'https://tcgplayer-cdn.tcgplayer.com/product/';
+/** Endereço da imagem: base do TCGdex (que recebe o tamanho) ou produto do TCGplayer, usado como reserva. */
+export const imagem = (base: string | null, tamanho: 'low' | 'high' = 'low') =>
+  !base ? null : base.startsWith(TCGPLAYER) ? `${base}_${tamanho === 'high' ? '400w' : '200w'}.jpg` : `${base}/${tamanho}.webp`;
+/** De onde veio a imagem de reserva, para a página da carta avisar. */
+export const ORIGEM_IMAGEM: Record<string, string> = {
+  tcgdex_en: 'Imagem da carta em inglês: o TCGdex não tem a foto desta impressão.',
+  tcgplayer: 'Imagem do produto no TCGplayer: o TCGdex não tem a foto desta impressão.',
+};
 
 // O catálogo japonês traz as raridades em inglês.
 const RARIDADES: Record<string, string> = {

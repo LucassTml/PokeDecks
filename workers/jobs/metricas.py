@@ -1,4 +1,4 @@
-"""Camada analítica: retrato atual, selo, preço justo, oportunidades, índices, curva e carteiras."""
+"""Camada analítica: retrato atual, selo, preço justo, oportunidades, guia de compra, índices, curva e carteiras."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Json
 
 from ..analise.carteira import patrimonio_diario
+from ..analise.compras import guia, queda_esperada
 from ..analise.preco_justo import custo_importacao, preco_justo
 from ..analise.selo import Sinais, avaliar
 from ..analise.series import curva_de_lancamento, indice_encadeado
@@ -52,6 +53,7 @@ def metricas(conexao, run: Execucao, *, variantes: list[str] | None = None) -> N
         _metricas_do_lote(conexao, run, ids[inicio:inicio + LOTE], agora, hoje, cfg)
     if variantes is None:
         oportunidades(conexao, run)
+    guias(conexao, run, variantes=variantes)
 
 
 def _metricas_do_lote(conexao, run: Execucao, lote: list[str], agora: datetime, hoje: date, cfg: dict) -> None:
@@ -180,9 +182,12 @@ def oportunidades(conexao, run: Execucao) -> None:
                 linhas.append((r["variant_id"], "compra", "liga", menor, justo, desconto,
                                f"Menor preço quase nova na Liga {desconto:.0%} abaixo do preço justo, com {liquidez}"))
         preco, referencia = _f(r["price_brl"]), _f(r["median_30"])
-        if r["source"] != "liga" and referencia and r["leituras"] >= compra["leituras_minimas"]:
+        if referencia and r["leituras"] >= compra["leituras_minimas"]:
             desconto = 1 - preco / referencia
-            if desconto >= compra["desconto_minimo"]:
+            if desconto >= compra["desconto_minimo"] and r["source"] == "liga":
+                linhas.append((r["variant_id"], "queda_liga", "liga", preco, referencia, desconto,
+                               f"Média dos anúncios na Liga {desconto:.0%} abaixo da mediana de 30 dias"))
+            elif desconto >= compra["desconto_minimo"]:
                 linhas.append((r["variant_id"], "queda_referencia", r["source"], preco, referencia, desconto,
                                f"Referência internacional {desconto:.0%} abaixo da mediana de 30 dias"))
         brasil, fora = _f(r["liga_avg_brl"]), _f(r["japan_brl"]) or _f(r["international_brl"])
@@ -197,6 +202,50 @@ def oportunidades(conexao, run: Execucao) -> None:
         cur.executemany("""insert into opportunities (variant_id, kind, source, price_brl, reference_brl, discount, reason)
                            values (%s, %s, %s, %s, %s, %s, %s)""", linhas)
     run.contagens["oportunidades"] = len(linhas)
+
+
+def guias(conexao, run: Execucao, *, variantes: list[str] | None = None) -> None:
+    """Guia de compra de cada carta (página Comprar). Com `variantes`, recalcula só essas, depois de uma leitura."""
+    cfg, curva_cfg = carregar("mercado")["compras"], carregar("mercado")["curva"]
+    cfg = cfg | {"leituras_minimas": carregar("mercado")["boas_compras"]["leituras_minimas"]}
+    agora = datetime.now(timezone.utc)
+    hoje = agora.astimezone(BRASILIA).date()
+    curvas: dict[tuple[str, str], dict[int, float]] = defaultdict(dict)
+    for p in conexao.execute("select * from launch_curves where sets >= %s", (curva_cfg["colecoes_minimas"],)).fetchall():
+        curvas[(p["language"], p["rarity"])][p["day_offset"]] = float(p["median_ratio"])
+    linhas = []
+    for r in conexao.execute("""
+            with dias as (
+              select p.variant_id, (p.captured_at at time zone 'America/Sao_Paulo')::date, min(p.min_brl) as menor
+              from price_snapshots p where p.source = 'liga' and p.kind = 'pedido' and p.condition = 'unspecified'
+                and p.min_brl is not null and p.captured_at > now() - interval '30 days'
+                and (%(todas)s or p.variant_id = any (%(ids)s)) group by 1, 2),
+            mediana as (select variant_id, count(*) as leituras, percentile_cont(0.5) within group (order by menor) as valor
+                        from dias group by 1)
+            select m.*, c.language, c.rarity, s.release_date, coalesce(x.leituras, 0) as leituras, x.valor as liga_min_mediana_30
+            from variant_market m join card_variants v on v.id = m.variant_id join cards c on c.id = v.card_id
+            join sets s on s.id = c.set_id left join mediana x on x.variant_id = m.variant_id
+            where %(todas)s or m.variant_id = any (%(ids)s)""",
+            {"todas": variantes is None, "ids": variantes or []}).fetchall():
+        g = guia(r, r["leituras"], agora, cfg)
+        dia = (hoje - r["release_date"]).days if r["release_date"] else None
+        nova = dia is not None and 0 <= dia <= curva_cfg["janela_dias"]
+        esperada = queda_esperada(curvas.get((r["language"], r["rarity"]), {}), dia) if nova else None
+        espere = esperada is not None and esperada <= -cfg["queda_relevante"]
+        linhas.append((r["variant_id"], g.atual, g.atual_tipo, g.atual_em, g.referencia, g.referencia_tipo, g.bom, g.situacao,
+                       dia if nova else None, esperada, espere if nova else None))
+        run.somar(f"guia_{g.situacao}")
+    with conexao.transaction(), conexao.cursor() as cur:
+        if variantes is None:
+            cur.execute("delete from buy_guides")
+        cur.executemany("""
+            insert into buy_guides (variant_id, current_brl, current_kind, current_at, reference_brl, reference_kind, good_brl,
+                                    status, launch_day, expected_change, wait)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            on conflict (variant_id) do update set current_brl = excluded.current_brl, current_kind = excluded.current_kind,
+              current_at = excluded.current_at, reference_brl = excluded.reference_brl, reference_kind = excluded.reference_kind,
+              good_brl = excluded.good_brl, status = excluded.status, launch_day = excluded.launch_day,
+              expected_change = excluded.expected_change, wait = excluded.wait, updated_at = now()""", linhas)
 
 
 def indices(conexao, run: Execucao) -> None:

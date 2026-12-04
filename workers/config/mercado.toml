@@ -10,6 +10,13 @@ score_minimo = 45
 leituras_minimas = 3
 vendas_3m_minimas = 10    # liquidez mínima quando a fonte publica só o total de 3 meses
 
+[compras]                 # guia de compra (página Comprar): a referência é sempre brasileira
+desconto_bom = 0.15       # preço bom = referência menos isto
+perto = 0.10              # até isto acima do preço bom conta como "perto"
+vendas_3m_minimas = 5     # a média vendida da Liga só vira referência com pelo menos isto de vendas em 3 meses
+nm_validade_dias = 7      # menor quase nova lido há mais tempo que isto deixa de ser o preço atual
+queda_relevante = 0.05    # coleção nova: a curva prevendo queda maior que isto vira "espere para comprar"
+
 [importacao]              # estimativas editáveis do custo de trazer a carta
 frete_fixo_brl = 25.0
 imposto = 0.60            # alíquota aplicada sobre produto + frete

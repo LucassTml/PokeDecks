@@ -5,12 +5,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { ExternalLink, GitCompareArrows } from 'lucide-react';
 import { expectativa, type PontoCurva } from '../../lib/analise';
 import { carregarCarta, type DadosCarta } from '../../lib/dados';
-import { acabamento, brl, buscaLiga, condicao, data, dataHora, faixaVendas, FONTES, IDIOMAS, num, numeroImpresso, pct, raridade, TIPOS_PRECO, urlCarta, urlColecao } from '../../lib/formato';
+import { ORIGEM_IMAGEM, acabamento, brl, buscaLiga, condicao, data, dataHora, faixaVendas, FONTES, IDIOMAS, num, numeroImpresso, pct, raridade, TIPOS_PRECO, urlCarta, urlColecao } from '../../lib/formato';
 import { Ajuda } from '../Ajuda';
 import { CartaImagem } from '../CartaImagem';
 import { Atualizado } from '../Tempo';
 import { botao, Metrica, Selo, Titulo, Variacao } from '../ui';
 import { Acoes } from './Acoes';
+import { CartaInclinada } from './CartaInclinada';
 import { ColetaLiga } from './ColetaLiga';
 import { Explicacao } from './Explicacao';
 import { GraficoPreco } from './GraficoPreco';
@@ -44,7 +45,8 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
       <nav aria-label="Caminho" className="fine mb-4 flex flex-wrap gap-1.5"><Link className="hover:text-ink" href="/colecoes">Coleções</Link><span aria-hidden>/</span><Link className="hover:text-ink" href={urlColecao(carta.set_id)}>{carta.set_name}</Link><span aria-hidden>/</span><span className="text-ink-2">{carta.number}</span></nav>
       <div className="grid gap-6 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10">
         <div className="mx-auto w-full max-w-64 md:max-w-none">
-          <div className="md:sticky md:top-24"><CartaImagem base={carta.image} nome={carta.name} tamanho="high" prioridade /></div>
+          <div className="md:sticky md:top-24"><CartaInclinada><CartaImagem base={carta.image} nome={carta.name} tamanho="high" prioridade /></CartaInclinada>
+            {carta.image_alt_source && <p className="fine mt-2 text-center">{ORIGEM_IMAGEM[carta.image_alt_source]}</p>}</div>
         </div>
         <div className="flex min-w-0 flex-col gap-5">
           <div>

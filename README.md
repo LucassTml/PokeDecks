@@ -19,7 +19,7 @@ scripts/       Geração do .env local e cópia do leitor de imagens do scanner
 
 Depois da instalação, dê dois cliques em **Ligar PokeDecks.bat**, na pasta do projeto. Ele abre o Docker Desktop se precisar, liga o banco local, aplica migrações novas e abre três janelas minimizadas:
 
-- **site**: http://localhost:3000, que abre sozinho no navegador
+- **site**: http://localhost:3000, que abre sozinho no navegador. É a versão de produção, preparada na primeira vez e quando o código muda (1 a 3 minutos)
 - **fila**: lê a Liga no ritmo do robots.txt (6 minutos por página), atendendo primeiro as cartas abertas. Enquanto ela roda, o computador não entra em suspensão (a tela ainda apaga)
 - **atualizacao**: câmbio, preços internacionais, Japão, histórico e cálculos, quando vencem; confere de novo a cada hora
 
@@ -71,12 +71,14 @@ Todo job roda com `python -m workers <job>` e registra a execução em `job_runs
 |---|---|---|
 | `catalogo`, `especies`, `liga-colecoes` | coleções e cartas do TCGdex, nomes das espécies, códigos das coleções na Liga | semanal, e manual quando sair coleção nova |
 | `fichas` | fichas completas e preços TCGplayer/Cardmarket do TCGdex | diária, em rodízio |
+| `imagens` | imagem de reserva para cartas sem foto no TCGdex (carta em inglês ou produto do TCGplayer) | semanal |
 | `cambio` | PTAX de dólar, euro e iene | diária |
 | `internacional`, `lacrados` | preços do TCGplayer e produtos lacrados via tcgcsv | diária |
 | `historico` | arquivos diários antigos do tcgcsv (para no limite da fonte e continua depois) | diária, até completar |
 | `japao` | preços do Yuyu-tei | diária |
 | `liga --prioritarias` | cartas em carteiras, desejos e mais vistas | a cada 6 h |
 | `liga` | demais coleções, em rodízio | diária |
+| `liga-prioritarias` | põe na fila a página das cartas em carteiras, desejos e mais vistas | diária |
 | `fila` | atende os pedidos feitos ao abrir uma carta | processo contínuo |
 | `calculos` | métricas, selo, preço justo, índices, curva, carteiras, alertas e notificações | depois de cada coleta |
 | `diario` | roda, na ordem, o que está vencido segundo `[agenda]` em `coleta.toml` | ao ligar no próprio computador, e a cada hora |

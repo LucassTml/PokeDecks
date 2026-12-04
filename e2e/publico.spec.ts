@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, vigiar } from './apoio';
 
-const PAGINAS = ['/', '/colecoes', '/colecao/pt-sv03.5', '/carta/pt-sv03.5-199', '/buscar?q=pikachu', '/mercado', '/calendario', '/comparar', '/fontes', '/conta', '/scanner', '/pokemon/6'];
+const PAGINAS = ['/', '/colecoes', '/colecao/pt-sv03.5', '/carta/pt-sv03.5-199', '/buscar?q=pikachu', '/mercado', '/calendario', '/comparar', '/fontes', '/conta', '/scanner', '/pokemon/6', '/comprar'];
 
 for (const caminho of PAGINAS) for (const tema of ['light', 'dark'] as const) {
   test(`acessibilidade e erros: ${caminho} (${tema === 'light' ? 'claro' : 'escuro'})`, async ({ page }) => {

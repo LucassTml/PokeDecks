@@ -25,11 +25,11 @@ async function porLotes<T>(ids: string[], consulta: (lote: string[]) => PromiseL
   return (await Promise.all(lotes)).flat();
 }
 
-interface LinhaVariante { id: string; finish: string; cards: { id: string; name: string; number: string; image: string | null; rarity: string | null; language: Idioma; set_id: string; sets: { name: string; official: number | null } } }
+interface LinhaVariante { id: string; finish: string; cards: { id: string; name: string; number: string; image: string | null; image_alt: string | null; rarity: string | null; language: Idioma; set_id: string; sets: { name: string; official: number | null } } }
 export async function cartasDasVariantes(ids: string[]): Promise<Map<string, CartaDaCarteira>> {
-  const linhas = await porLotes<LinhaVariante>(ids, l => db.from('card_variants').select('id,finish,cards(id,name,number,image,rarity,language,set_id,sets(name,official))').in('id', l));
+  const linhas = await porLotes<LinhaVariante>(ids, l => db.from('card_variants').select('id,finish,cards(id,name,number,image,image_alt,rarity,language,set_id,sets(name,official))').in('id', l));
   return new Map(linhas.map(v => [v.id, {
-    variante: v.id, acabamento: v.finish, carta: v.cards.id, nome: v.cards.name, numero: v.cards.number, oficial: v.cards.sets.official, imagem: v.cards.image,
+    variante: v.id, acabamento: v.finish, carta: v.cards.id, nome: v.cards.name, numero: v.cards.number, oficial: v.cards.sets.official, imagem: v.cards.image ?? v.cards.image_alt,
     raridade: v.cards.rarity, idioma: v.cards.language, colecao: v.cards.set_id, nomeColecao: v.cards.sets.name,
   }]));
 }

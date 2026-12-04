@@ -147,6 +147,10 @@ class TCGdex:
                 if colecao:
                     yield colecao
 
+    def imagens_em_ingles(self, codigo: str) -> dict[str, str]:
+        bruto = self.cliente.get(f"{API}/en/sets/{quote(codigo, safe='')}").json()
+        return {c["id"]: c["image"] for c in bruto.get("cards", []) if c.get("image")}
+
     def nomes_em_ingles(self, codigo: str) -> tuple[str | None, dict[str, str]]:
         bruto = self.cliente.get(f"{API}/en/sets/{quote(codigo, safe='')}").json()
         return bruto["name"], {c["id"]: c["name"] for c in bruto.get("cards", [])}
