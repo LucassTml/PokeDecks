@@ -8,8 +8,18 @@ import type { CartaLista } from '../lib/tipos';
 import { ListaCartas } from './Cartas';
 import { Botao, Vazio } from './ui';
 
-/** A faixa do número fica no rodapé: ler só ela é mais rápido e mais certo do que a carta inteira. */
-const FAIXA = { x: 0.06, y: 0.62, largura: 0.88, altura: 0.22 };
+interface Recorte { x: number; y: number; largura: number; altura: number; tinta: 'escura' | 'clara' }
+/** Na câmera, a pessoa encaixa o rodapé da carta na moldura: ler só ela é mais rápido e mais certo do que a imagem inteira. */
+const FAIXA: Recorte = { x: 0.06, y: 0.62, largura: 0.88, altura: 0.22, tinta: 'escura' };
+/** Na foto, o número fica no rodapé: à esquerda nas coleções recentes, à direita nas antigas, em branco nas cartas de arte completa.
+ *  A imagem inteira fica por último, para fotos em que a carta não ocupa tudo. */
+const RECORTES_FOTO: Recorte[] = [
+  { x: 0, y: 0.88, largura: 0.5, altura: 0.12, tinta: 'escura' },
+  { x: 0, y: 0.88, largura: 0.5, altura: 0.12, tinta: 'clara' },
+  { x: 0, y: 0.88, largura: 1, altura: 0.12, tinta: 'escura' },
+  { x: 0.5, y: 0.88, largura: 0.5, altura: 0.12, tinta: 'escura' },
+  { x: 0, y: 0, largura: 1, altura: 1, tinta: 'escura' },
+];
 
 async function criarLeitor(): Promise<Worker> {
   const { createWorker, PSM } = await import('tesseract.js');
@@ -30,37 +40,48 @@ export function Scanner() {
   const desligar = () => { fluxo.current?.getTracks().forEach(t => t.stop()); fluxo.current = null; setLigada(false); };
   useEffect(() => () => { fluxo.current?.getTracks().forEach(t => t.stop()); void leitor.current?.then(l => l.terminate()); }, []);
 
-  async function ler1(origem: CanvasImageSource, largura: number, altura: number, inteira: boolean): Promise<string | null> {
-    const f = inteira ? { x: 0, y: 0, largura: 1, altura: 1 } : FAIXA;
-    const escala = Math.min(2.5, 1600 / (largura * f.largura));
+  async function ler1(origem: CanvasImageSource, largura: number, altura: number, r: Recorte): Promise<string | null> {
+    // O OCR acerta mais com letras de uns 50 px: amplia imagens pequenas, sem passar de 2.400 px de largura.
+    const escala = Math.min(6, Math.max(1, 3300 / altura), 2400 / (largura * r.largura));
     const tela = document.createElement('canvas');
-    tela.width = Math.round(largura * f.largura * escala);
-    tela.height = Math.round(altura * f.altura * escala);
-    const c = tela.getContext('2d')!;
-    c.filter = 'grayscale(1) contrast(1.6)';
-    c.drawImage(origem, largura * f.x, altura * f.y, largura * f.largura, altura * f.altura, 0, 0, tela.width, tela.height);
+    tela.width = Math.round(largura * r.largura * escala);
+    tela.height = Math.round(altura * r.altura * escala);
+    const c = tela.getContext('2d', { willReadFrequently: r.tinta === 'clara' })!;
+    c.imageSmoothingQuality = 'high';
+    c.filter = r.tinta === 'clara' ? 'none' : 'grayscale(1) contrast(1.6)';
+    c.drawImage(origem, largura * r.x, altura * r.y, largura * r.largura, altura * r.altura, 0, 0, tela.width, tela.height);
+    if (r.tinta === 'clara') {
+      // Número branco sobre arte: só o que é quase branco vira tinta preta, o resto vira fundo.
+      const img = c.getImageData(0, 0, tela.width, tela.height), d = img.data;
+      for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] > 210 ? 0 : 255;
+      c.putImageData(img, 0, 0);
+    }
     leitor.current ??= criarLeitor();
     const { data } = await (await leitor.current).recognize(tela);
     return extrairNumero(data.text);
   }
+  const procurar = (n: string) => ler<CartaLista[]>(db.rpc('search_cards', { p_query: n, p_limit: 24 }));
+  function mostrar(n: string, lista: CartaLista[]) { setNumero(n); setSituacao(`Número lido: ${n}`); setCartas(lista); }
   async function buscar(n: string) {
     setNumero(n);
-    setSituacao(`Número lido: ${n}`);
-    try { setCartas(await ler<CartaLista[]>(db.rpc('search_cards', { p_query: n, p_limit: 24 }))); } catch { setSituacao('A busca está indisponível agora.'); }
+    try { mostrar(n, await procurar(n)); } catch { setSituacao('A busca está indisponível agora.'); }
   }
   // Enquanto a câmera está ligada, tenta de novo até achar o mesmo número duas vezes: evita aceitar um borrão.
   useEffect(() => {
     if (!ligada) return;
-    let vivo = true, ultimo = '';
+    let vivo = true, vez = 0;
+    const vistos = new Map<string, number>();
     (async () => {
       while (vivo) {
         const v = video.current;
         if (v && v.videoWidth) {
           try {
-            const n = await ler1(v, v.videoWidth, v.videoHeight, false);
+            // Alterna entre número escuro e número branco (cartas de arte completa).
+            const n = await ler1(v, v.videoWidth, v.videoHeight, vez++ % 2 ? { ...FAIXA, tinta: 'clara' } : FAIXA);
             if (!vivo) return;
-            if (n && n === ultimo) { desligar(); void buscar(n); return; }
-            if (n) { ultimo = n; setSituacao(`Parece ser ${n}. Segure firme para confirmar.`); }
+            const vezes = n ? (vistos.get(n) ?? 0) + 1 : 0;
+            if (n && vezes >= 2) { desligar(); void buscar(n); return; }
+            if (n) { vistos.set(n, vezes); setSituacao(`Parece ser ${n}. Segure firme para confirmar.`); }
           } catch { setSituacao('Não foi possível iniciar a leitura neste navegador. Digite o número.'); desligar(); return; }
         }
         await new Promise(r => setTimeout(r, 350));
@@ -83,9 +104,18 @@ export function Scanner() {
     setSituacao('Lendo a foto…');
     try {
       const imagem = await createImageBitmap(arquivo);
-      const n = await ler1(imagem, imagem.width, imagem.height, false) ?? await ler1(imagem, imagem.width, imagem.height, true);
-      imagem.close();
-      if (n) await buscar(n); else setSituacao('Não achei um número no formato 199/165. Aproxime o rodapé da carta ou digite o número.');
+      // Cada número lido é conferido no catálogo: o primeiro que existe encerra a leitura.
+      let primeiro: [string, CartaLista[]] | null = null;
+      try {
+        for (const r of RECORTES_FOTO) {
+          const n = await ler1(imagem, imagem.width, imagem.height, r);
+          if (!n || n === primeiro?.[0]) continue;
+          const lista = await procurar(n);
+          if (lista.length) { mostrar(n, lista); return; }
+          primeiro ??= [n, lista];
+        }
+      } finally { imagem.close(); }
+      if (primeiro) mostrar(...primeiro); else setSituacao('Não achei um número no formato 199/165. Aproxime o rodapé da carta ou digite o número.');
     } catch { setSituacao('Não foi possível ler a foto.'); }
   }
   return (
