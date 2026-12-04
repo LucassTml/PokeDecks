@@ -52,6 +52,8 @@ Cada comando registra a execução em `job_runs`. A ordem importa: o câmbio vem
 
 ## 5. Site e fila
 
+Atalho: **Ligar PokeDecks.bat** faz este passo inteiro (e liga o banco e o Docker), e **Desligar PokeDecks.bat** desliga tudo. O que eles fazem está em `scripts/pokedecks.ps1`. À mão:
+
 Em dois terminais:
 
 ```powershell

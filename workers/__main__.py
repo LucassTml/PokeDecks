@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .banco import conectar, execucao
-from .config import carregar_env
+from .config import carregar, carregar_env
 from .jobs import alertas, catalogo, liga, metricas, precos, vinculos
 from .rede import FonteBloqueada, FonteIndisponivel
 
@@ -53,6 +54,37 @@ def executar(conexao, nome: str, opcoes: dict) -> int:
     return 0
 
 
+CALCULOS = ("metricas", "indices", "curva", "carteiras", "alertas", "notificar")
+
+
+def calculos(conexao) -> int:
+    return max(executar(conexao, n, {}) for n in CALCULOS)
+
+
+def diario(conexao) -> int:
+    """Para quem roda no próprio computador: executa, na ordem da agenda, o que está vencido."""
+    resultado, rodou = 0, False
+    for nome, horas in carregar("coleta")["agenda"].items():
+        # "calculos" é um grupo; "indices" só roda nele, então marca a última vez.
+        fim = conexao.execute("select max(ended_at) as fim from job_runs where job = %s and status in ('ok', 'partial')",
+                              ("indices" if nome == "calculos" else nome.replace("-", "_"),)).fetchone()["fim"]
+        vencido = not fim or fim < datetime.now(timezone.utc) - timedelta(hours=horas)
+        if nome == "calculos" and (vencido or rodou):
+            resultado = max(resultado, calculos(conexao))
+        elif vencido:
+            resultado, rodou = max(resultado, executar(conexao, nome, {})), True
+        else:
+            print(f"{nome}: em dia, última vez em {fim.astimezone():%d/%m/%Y %H:%M}")
+    return resultado
+
+
+def manter_acordado() -> None:
+    """Windows: pede que o computador não durma enquanto este processo roda. A tela ainda pode apagar."""
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+
+
 def main(argumentos: list[str] | None = None) -> int:
     carregar_env()
     sys.stdout.reconfigure(encoding="utf-8")
@@ -64,15 +96,21 @@ def main(argumentos: list[str] | None = None) -> int:
             p.add_argument(opcao, **detalhes)
     p = sub.add_parser("fila", help="Worker dedicado: atende os pedidos feitos ao abrir uma carta")
     p.add_argument("--uma-vez", action="store_true")
+    p.add_argument("--acordado", action="store_true", help="No Windows, o computador não dorme enquanto a fila roda")
     sub.add_parser("calculos", help="Métricas, índices, curva, carteiras, alertas e notificações")
+    sub.add_parser("diario", help="Roda o que está vencido na agenda de workers/config/coleta.toml")
     opcoes = vars(parser.parse_args(argumentos))
     nome = opcoes.pop("job")
     with conectar() as conexao:
         if nome == "fila":
+            if opcoes["acordado"]:
+                manter_acordado()
             liga.fila(conexao, uma_vez=opcoes["uma_vez"])
             return 0
         if nome == "calculos":
-            return max(executar(conexao, n, {}) for n in ("metricas", "indices", "curva", "carteiras", "alertas", "notificar"))
+            return calculos(conexao)
+        if nome == "diario":
+            return diario(conexao)
         return executar(conexao, nome, opcoes)
 
 

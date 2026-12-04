@@ -231,3 +231,37 @@ def test_conta_apagada_leva_os_dados_junto(cena):
         lancar(c, {"kind": "buy", "day": "2026-01-10"})
     banco.execute("delete from auth.users where id = %s", (ana,))
     assert banco.execute("select count(*) as n from transactions where user_id = %s", (ana,)).fetchone()["n"] == 0
+
+
+def test_rodizio_da_liga_comeca_pelo_que_interessa(cena):
+    """Carta na lista de desejos passa na frente de coleção nunca lida; visita passa na frente de leitura antiga."""
+    from workers.jobs.liga import proxima_colecao
+    banco, a, _ = cena
+    banco.execute("update sets set liga_checked = now() where liga_code is not null")
+    banco.execute("""insert into sets (id, tcg_id, language, name, origin, liga_code, liga_checked) values
+                     ('pt:teste-nunca', 'teste-nunca', 'pt', 'Nunca lida', 'manual', 'TNL', null),
+                     ('pt:teste-vista', 'teste-vista', 'pt', 'Vista', 'manual', 'TVI', now() - interval '3 days')""")
+    banco.execute("""insert into cards (id, tcg_id, set_id, language, name, number, origin)
+                     values ('pt:teste-vista-1', 'teste-vista-1', 'pt:teste-vista', 'pt', 'Carta vista', '1', 'manual')""")
+    banco.execute("update sets set liga_code = 'TST', liga_checked = now() - interval '2 days' where id = 'pt:teste'")
+    assert proxima_colecao(banco)["id"] == "pt:teste-nunca"
+    banco.execute("insert into card_views (card_id, views) values ('pt:teste-vista-1', 3)")
+    assert proxima_colecao(banco)["id"] == "pt:teste-vista"
+    banco.execute("insert into watchlist (user_id, variant_id) values (%s, 'pt:teste-1:normal')", (a,))
+    assert proxima_colecao(banco)["id"] == "pt:teste"
+
+
+def test_diario_roda_so_o_que_venceu(banco, monkeypatch):
+    import workers.__main__ as cli
+    rodados = []
+    monkeypatch.setattr(cli, "executar", lambda conexao, nome, opcoes: rodados.append(nome) or 0)
+    monkeypatch.setattr(cli, "calculos", lambda conexao: rodados.append("calculos") or 0)
+    monkeypatch.setattr(cli, "carregar", lambda nome: {"agenda": {"cambio": 20, "japao": 20, "calculos": 20, "historico": 20}})
+    banco.execute("delete from job_runs where job in ('cambio', 'japao', 'indices', 'historico')")
+    banco.execute("""insert into job_runs (job, status, started_at, ended_at) values
+                     ('cambio', 'ok', now() - interval '1 hour', now() - interval '1 hour'),
+                     ('indices', 'ok', now(), now()), ('historico', 'partial', now(), now()),
+                     ('japao', 'failed', now(), now())""")
+    assert cli.diario(banco) == 0
+    # Japão falhou da última vez, então venceu; com ele rodando, os cálculos rodam também. O resto está em dia.
+    assert rodados == ["japao", "calculos"]

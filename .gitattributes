@@ -3,3 +3,5 @@
 *.png binary
 *.ico binary
 workers/tests/fixtures/** -text
+*.bat text eol=crlf
+*.ps1 text eol=crlf

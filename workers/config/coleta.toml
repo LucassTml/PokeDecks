@@ -56,3 +56,15 @@ inicio = 2024-02-08
 passo_dias = 7
 recentes_diarios = 30
 preco_minimo_brl = 6.0    # abaixo disto guarda só os primeiros meses e o último mês
+
+[agenda]                  # `python -m workers diario`, ao ligar no próprio computador: horas desde a última execução boa, na ordem
+catalogo = 160
+especies = 160
+liga-colecoes = 160
+cambio = 20
+fichas = 20
+internacional = 20
+lacrados = 20
+japao = 20
+calculos = 20             # também roda se algo acima rodou
+historico = 20            # por último: espera 60 s por arquivo

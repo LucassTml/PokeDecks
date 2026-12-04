@@ -15,6 +15,16 @@ docs/          Fontes, decisões, como rodar, Liga e MYP
 scripts/       Geração do .env local e cópia do leitor de imagens do scanner
 ```
 
+## Uso no dia a dia
+
+Depois da instalação, dê dois cliques em **Ligar PokeDecks.bat**, na pasta do projeto. Ele abre o Docker Desktop se precisar, liga o banco local, aplica migrações novas e abre três janelas minimizadas:
+
+- **site**: http://localhost:3000, que abre sozinho no navegador
+- **fila**: lê a Liga no ritmo do robots.txt (6 minutos por página), atendendo primeiro as cartas abertas. Enquanto ela roda, o computador não entra em suspensão (a tela ainda apaga)
+- **atualizacao**: câmbio, preços internacionais, Japão, histórico e cálculos, quando vencem; confere de novo a cada hora
+
+Para desligar tudo, dois cliques em **Desligar PokeDecks.bat**. Os dados ficam guardados.
+
 ## Rodar do zero
 
 Precisa de Node 22 ou mais novo, Python 3.12 e Docker Desktop ligado. O passo a passo completo, com a carga inicial dos dados, está em [docs/rodar.md](docs/rodar.md). Resumo:
@@ -67,6 +77,7 @@ Todo job roda com `python -m workers <job>` e registra a execução em `job_runs
 | `liga` | demais coleções, em rodízio | diária |
 | `fila` | atende os pedidos feitos ao abrir uma carta | processo contínuo |
 | `calculos` | métricas, selo, preço justo, índices, curva, carteiras, alertas e notificações | depois de cada coleta |
+| `diario` | roda, na ordem, o que está vencido segundo `[agenda]` em `coleta.toml` | ao ligar no próprio computador, e a cada hora |
 | `myp`, `equivalentes`, `mapear-llm` | vínculos do MYP conferidos à mão, sugestões JP↔internacional, sugestões da IA | manual |
 | `liga-importar`, `liga-reprocessar`, `liga-links` | página da Liga salva por você, reprocessar respostas brutas, sugerir links | manual |
 
