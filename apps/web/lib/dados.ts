@@ -80,10 +80,15 @@ export function movimentos(campo: 'change_7' | 'change_30', alta: boolean, limit
 export function oportunidades(tipo: Oportunidade['opportunity'], limite = 20) {
   return ler<Oportunidade[]>(db.from('opportunity_list').select('*').eq('opportunity', tipo).order('discount', { ascending: false }).limit(limite));
 }
-/** Lacrados das coleções em português lançadas nos últimos `meses` (18 por padrão), as mais novas primeiro. */
-export function lacradosNovos(meses = 18) {
-  return ler<Lacrado[]>(db.from('sealed_list').select('*').eq('language', 'pt').gte('release_date', inicioNovas(meses))
-    .order('release_date', { ascending: false }).order('brl', { ascending: false }).limit(1000));
+/** Lacrados das coleções em português lançadas nos últimos `meses`, as mais novas primeiro. Com `semColecao`, também
+ * os boxes, latas e kits da Liga que não trazem a coleção no nome. */
+export function lacradosNovos(meses = 18, semColecao = false) {
+  const desde = inicioNovas(meses);
+  return tudo<Lacrado>((de, ate) => {
+    const q = db.from('sealed_list').select('*');
+    return (semColecao ? q.or(`set_id.is.null,and(language.eq.pt,release_date.gte.${desde})`) : q.eq('language', 'pt').gte('release_date', desde))
+      .order('release_date', { ascending: false, nullsFirst: false }).order('id').range(de, ate);
+  });
 }
 export const indice = (chave: string) => tudo<PontoIndice>((de, ate) => db.from('market_indices').select('*').eq('key', chave).order('day').range(de, ate));
 export const proximosLancamentos = (aPartirDe: string, limite = 5) =>

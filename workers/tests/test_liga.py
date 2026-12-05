@@ -184,3 +184,25 @@ def test_produtos_da_busca_com_regiao_tipo_e_precos():
 def test_tipo_do_produto(nome, tipo):
     from workers.adapters.liga import tipo_do_produto
     assert tipo_do_produto(nome) == tipo
+
+
+def test_produtos_no_layout_novo_com_categoria_e_total():
+    from workers.adapters.liga import ler_produtos, total_da_busca
+    html = (PASTA / "produtos-novo.html").read_bytes()
+    assert total_da_busca(html) == 41
+    produtos = {p.codigo: p for p in ler_produtos(html)}
+    assert set(produtos) == {"138424", "136984", "136932"}
+    torneio = produtos["138424"]
+    assert (torneio.regiao, torneio.tipo, torneio.menor, torneio.medio) == ("br", "box", Decimal("144.40"), None)
+    assert torneio.nome == "Box Coleção de Torneios - Mega Rayquaza ex" and "pcode=138424" in torneio.url
+    assert produtos["136984"].regiao == "en"
+
+
+def test_pokemontcg_coleção_por_nome_e_numero():
+    from datetime import date as dia
+    from workers.adapters.pokemontcg import corresponder, numero
+    colecoes = [{"id": "me1", "name": "Mega Evolution", "releaseDate": "2025/09/26"}, {"id": "sv10", "name": "Destined Rivals", "releaseDate": "2025/05/30"}]
+    assert corresponder(colecoes, "Mega Evolution", None)["id"] == "me1"
+    assert corresponder(colecoes, "MEP Black Star Promos", dia(2025, 9, 26)) is None     # mesmo dia, outro nome: não é
+    assert corresponder(colecoes, None, dia(2025, 5, 30))["id"] == "sv10"
+    assert (numero("065"), numero("B"), numero("TG05"), numero("199/165")) == ("65", "B", "TG5", "199")

@@ -8,6 +8,9 @@ from datetime import date, timedelta
 
 from pydantic import ValidationError
 
+import httpx
+
+from ..adapters import pokemontcg
 from ..adapters.ptax import Ptax
 from ..adapters.tcgdex import TCGdex, ordem_numero, peso_raridade, principal
 from ..banco import Cambio, Execucao, gravar_precos
@@ -119,8 +122,95 @@ def imagens(conexao, run: Execucao) -> None:
         from (select distinct on (card_id) card_id, tcgplayer_id from card_variants where tcgplayer_id is not null
               order by card_id, is_primary desc, id) v
         where v.card_id = c.id and c.image is null and c.image_alt is null""", (TCGPLAYER_IMAGEM,)).rowcount)
+    conferir_imagens(conexao, run)
+    reservas_pokemontcg(conexao, run)
+    # O produto do TCGplayer também cobre as imagens quebradas que o pokemontcg.io não tem.
+    run.somar("tcgplayer_quebradas", conexao.execute("""
+        update cards c set image_alt = %s || v.tcgplayer_id, image_alt_source = 'tcgplayer'
+        from (select distinct on (card_id) card_id, tcgplayer_id from card_variants where tcgplayer_id is not null
+              order by card_id, is_primary desc, id) v
+        where v.card_id = c.id and c.image_broken and c.image_alt is null""", (TCGPLAYER_IMAGEM,)).rowcount)
     run.somar("sem_imagem", conexao.execute(
-        "select count(*) as n from cards where image is null and image_alt is null").fetchone()["n"])
+        "select count(*) as n from cards where (image is null or image_broken) and image_alt is null").fetchone()["n"])
+
+
+def conferir_imagens(conexao, run: Execucao) -> None:
+    """O TCGdex às vezes declara a imagem e não publica o arquivo. Confere as cartas em português dos últimos 5 anos
+    (uma vez; as quebradas de novo a cada semana) e marca as que respondem 404."""
+    cartas = conexao.execute("""
+        select c.id, c.image from cards c join sets s on s.id = c.set_id
+        where c.language = 'pt' and c.image is not null and s.release_date > current_date - interval '5 years'
+          and (c.image_checked_at is null or (c.image_broken and c.image_checked_at < now() - interval '7 days'))""").fetchall()
+    if not cartas:
+        return
+    with httpx.Client(timeout=20, follow_redirects=True) as http:
+        def quebrada(carta: dict) -> tuple[str, bool | None]:
+            try:
+                return carta["id"], http.head(f"{carta['image']}/low.webp").status_code == 404
+            except httpx.HTTPError:
+                return carta["id"], None         # sem resposta: confere de novo na próxima vez
+        with ThreadPoolExecutor(8) as grupo:
+            resultado = [r for r in grupo.map(quebrada, cartas) if r[1] is not None]
+    conexao.execute("""update cards c set image_broken = x.quebrada, image_checked_at = now()
+                       from unnest(%s::text[], %s::bool[]) as x(id, quebrada) where c.id = x.id""",
+                    ([r[0] for r in resultado], [r[1] for r in resultado]))
+    run.somar("conferidas", len(resultado))
+    run.somar("quebradas", sum(1 for r in resultado if r[1]))
+
+
+def reservas_pokemontcg(conexao, run: Execucao) -> None:
+    """Cartas em português sem foto (ou com a do TCGdex quebrada) recebem a da carta em inglês no pokemontcg.io,
+    pela coleção de mesmo nome e o número. Coleções sem logo no TCGdex recebem o logo de lá."""
+    fonte = pokemontcg.PokemonTcg()
+    try:
+        colecoes = fonte.colecoes()
+    except FonteIndisponivel as erro:
+        run.parcial(str(erro))
+        return
+    sets = conexao.execute("select id, name_en, release_date, logo from sets where language = 'pt'").fetchall()
+    logos = []
+    for s in sets:
+        achada = pokemontcg.corresponder(colecoes, s["name_en"], s["release_date"])
+        if achada and achada["images"].get("logo") and not logo_ok(s["logo"]):
+            logos.append((s["id"], achada["images"]["logo"]))
+    conexao.execute("update sets s set logo_alt = x.logo from unnest(%s::text[], %s::text[]) as x(id, logo) where s.id = x.id",
+                    ([l[0] for l in logos], [l[1] for l in logos]))
+    run.somar("logos", len(logos))
+    faltam = conexao.execute("""
+        select s.id as set_id, s.name_en, s.release_date, array_agg(c.id) as ids, array_agg(c.number) as numeros
+        from cards c join sets s on s.id = c.set_id
+        where c.language = 'pt' and (c.image is null or c.image_broken)
+          and (c.image_alt is null or c.image_alt_source = 'tcgplayer')
+        group by s.id""").fetchall()
+    for grupo in faltam:
+        achada = pokemontcg.corresponder(colecoes, grupo["name_en"], grupo["release_date"])
+        if not achada:
+            continue
+        try:
+            imagens = fonte.imagens(achada["id"])
+        except FonteIndisponivel as erro:
+            run.parcial(str(erro))
+            continue
+        pares = [(i, imagens[pokemontcg.numero(n)]) for i, n in zip(grupo["ids"], grupo["numeros"]) if pokemontcg.numero(n) in imagens]
+        run.somar("pokemontcg", conexao.execute("""
+            update cards c set image_alt = x.url, image_alt_source = 'pokemontcg'
+            from unnest(%s::text[], %s::text[]) as x(id, url) where c.id = x.id""",
+            ([p[0] for p in pares], [p[1] for p in pares])).rowcount)
+
+
+_logos: dict[str, bool] = {}
+
+
+def logo_ok(url: str | None) -> bool:
+    """Logo do TCGdex que existe de verdade (alguns respondem 404)."""
+    if not url:
+        return False
+    if url not in _logos:
+        try:
+            _logos[url] = httpx.head(url, timeout=15, follow_redirects=True).status_code == 200
+        except httpx.HTTPError:
+            _logos[url] = True               # sem resposta agora: não troca
+    return _logos[url]
 
 
 def gravar_ficha(conexao, ficha: FichaCarta) -> None:

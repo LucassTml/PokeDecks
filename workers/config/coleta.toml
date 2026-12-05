@@ -21,6 +21,9 @@ timeout = 60
 intervalo = 60
 timeout = 60
 tentativas = 2
+[fontes.pokemontcg]       # API aberta com limite por hora: uma lista de coleções e uma consulta por coleção
+intervalo = 1.0
+timeout = 90
 [fontes.yuyutei]
 intervalo = 4.0
 robots = true
@@ -49,7 +52,8 @@ liga_prioritarias_horas = 6
 liga_novas_meses = 18     # coleções em português lançadas nestes meses: as cartas mais valiosas são lidas antes de alguém abrir
 liga_novas_preco_minimo = 15.0
 liga_novas_por_dia = 60   # de cerca de 120 páginas de carta por dia que sobram depois das coleções
-liga_lacrados_horas = 48  # busca dos lacrados de cada coleção nova na Liga
+liga_lacrados_horas = 48  # busca dos lacrados de cada coleção nova na Liga; as mais antigas, a cada 14 dias
+liga_lacrados_anos = 5
 japao_por_execucao = 40
 
 [mapeamento]

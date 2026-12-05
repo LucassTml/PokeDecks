@@ -54,7 +54,7 @@ export interface Oportunidade {
 /** Produto lacrado com o preço mais recente: da Liga (brasileiro ou importado) ou do TCGplayer (EUA). */
 export interface Lacrado {
   id: string; name: string; kind: 'booster' | 'caixa' | 'etb' | 'blister' | 'box' | 'lata' | 'outro'; packs: number | null; url: string | null;
-  image: string | null; region: string; set_id: string; set_name: string; language: Idioma; release_date: string | null; logo: string | null;
+  image: string | null; region: string; set_id: string | null; set_name: string | null; language: Idioma | null; release_date: string | null; logo: string | null;
   source: string; captured_at: string; brl: number; min_brl: number | null; max_brl: number | null; offers: number | null;
 }
 export interface PontoIndice { key: string; label: string; day: string; value: number; members: number }

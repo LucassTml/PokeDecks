@@ -261,58 +261,97 @@ def gravar_colecao(conexao, colecao: str, codigo: str, itens: list, quando, run:
     run.somar("pendentes", sum(1 for c in cartas if ligadas.get(c["id"], (None, 0))[1] != 1))
 
 
+CATEGORIAS_LACRADOS = ("10", "27", "25", "21", "28", "24", "38", "57")   # caixa, ETB, blister, booster, box, lata, kit, pré-lançamento
+CATEGORIAS_SEM_COLECAO = ("28", "24", "38", "27", "10")                   # boxes com promo, latas e kits nem sempre trazem a coleção
+
+
+def planejar_lacrados(conexao) -> None:
+    """Mantém a lista de buscas: o nome de cada coleção em português dos últimos `liga_lacrados_anos` anos e as
+    categorias inteiras. Coleções novas são buscadas a cada `liga_lacrados_horas`; as antigas, a cada 14 dias."""
+    cfg = carregar("coleta")["rodizio"]
+    conexao.execute("""
+        insert into sealed_searches (term, set_id, every_hours)
+        select name, id, case when release_date > current_date - make_interval(months => %(meses)s) then %(novas)s else 336 end
+        from sets where language = 'pt' and release_date <= current_date
+          and release_date > current_date - make_interval(years => %(anos)s) and name !~* 'promo|energia|energy'
+        on conflict (term) do update set every_hours = excluded.every_hours""",
+        {"meses": cfg["liga_novas_meses"], "novas": cfg["liga_lacrados_horas"], "anos": cfg["liga_lacrados_anos"]})
+    conexao.execute("insert into sealed_searches (term, every_hours) select unnest(%s::text[]), 168 on conflict do nothing",
+                    ([f"categ={c} searchprod=1" for c in CATEGORIAS_SEM_COLECAO],))
+
+
 def proxima_busca_lacrados(conexao) -> dict | None:
-    """Coleção nova em português cujos lacrados (na Liga) venceram. Uma busca por coleção, pelo nome dela."""
-    cfg = carregar("coleta")["rodizio"]
+    """Busca de lacrados vencida: as das coleções mais novas primeiro."""
     return conexao.execute("""
-        select id, name from sets where language = 'pt' and release_date > current_date - make_interval(months => %s)
-          and release_date <= current_date and (liga_sealed_checked is null or liga_sealed_checked < now() - make_interval(hours => %s))
-        order by liga_sealed_checked nulls first, release_date desc limit 1""",
-        (cfg["liga_novas_meses"], cfg["liga_lacrados_horas"])).fetchone()
+        select b.term, b.set_id from sealed_searches b left join sets s on s.id = b.set_id
+        where b.checked_at is null or b.checked_at < now() - make_interval(hours => b.every_hours)
+        order by b.checked_at is not null, s.release_date desc nulls last, b.checked_at nulls first limit 1""").fetchone()
 
 
-def coletar_lacrados(conexao, fonte: Liga, colecao: dict, run: Execucao) -> None:
-    conexao.execute("update sets set liga_sealed_checked = now() where id = %s", (colecao["id"],))
-    produtos, quando = fonte.buscar_produtos(colecao["name"])
-    gravar_lacrados(conexao, colecao, produtos, quando, run)
+def coletar_lacrados(conexao, fonte: Liga, busca: dict, run: Execucao) -> None:
+    conexao.execute("update sealed_searches set checked_at = now() where term = %s", (busca["term"],))
+    produtos, total, quando = fonte.buscar_produtos(busca["term"])
+    gravados = gravar_lacrados(conexao, produtos, quando, run)
+    conexao.execute("update sealed_searches set found = %s, total = %s where term = %s", (gravados, total, busca["term"]))
+    # A página mostra 40 itens: coleção com mais produtos que isso é buscada de novo, categoria por categoria.
+    if busca["set_id"] and "categ=" not in busca["term"] and total and total > 40:
+        conexao.execute("""insert into sealed_searches (term, set_id, every_hours)
+                           select %s || ' categ=' || c || ' searchprod=1', %s, b.every_hours
+                           from sealed_searches b, unnest(%s::text[]) c where b.term = %s on conflict do nothing""",
+                        (busca["term"], busca["set_id"], list(CATEGORIAS_LACRADOS), busca["term"]))
+        run.somar("divididas")
 
 
-def gravar_lacrados(conexao, colecao: dict, produtos: list[ProdutoLiga], quando, run: Execucao) -> None:
-    """Grava os produtos cuja nome traz o nome da coleção. Se o nome traz uma coleção nova mais específica
-    ("Megaevolução 2 - Fogo Fantasmagórico" na busca por "Megaevolução"), o produto vai para ela."""
-    cfg = carregar("coleta")["rodizio"]
-    novas = conexao.execute("""select id, name from sets where language = 'pt'
-                               and release_date > current_date - make_interval(months => %s)""", (cfg["liga_novas_meses"],)).fetchall()
-    nomes = sorted(((normalizar(c["name"]), c["id"]) for c in [*novas, colecao]), key=lambda x: -len(x[0]))
+def colecoes_por_nome(conexao):
+    """Coleção cujo nome o produto traz, a de nome mais longo ("Megaevolução 2 - Fogo Fantasmagórico" vai para Fogo
+    Fantasmagórico, não para Megaevolução). A coleção que leva o nome da era inteira ("Escarlate e Violeta") só vale
+    para caixa, ETB, blister e booster: um box "Escarlate e Violeta - Garchomp" é da era, não da coleção básica."""
+    colecoes = conexao.execute("""select id, name, name = series as da_era from sets where language = 'pt'
+                                  and release_date > current_date - interval '6 years'""").fetchall()
+    nomes = sorted(((normalizar(c["name"]), c["id"], c["da_era"]) for c in colecoes), key=lambda x: -len(x[0]))
+
+    def dono(produto: ProdutoLiga) -> str | None:
+        alvo = normalizar(produto.nome)
+        return next((id_ for nome, id_, era in nomes if len(nome) >= 3 and nome in alvo
+                     and (not era or produto.tipo in ("caixa", "etb", "blister", "booster"))), None)
+    return dono
+
+
+def gravar_lacrados(conexao, produtos: list[ProdutoLiga], quando, run: Execucao) -> int:
+    """Grava cada produto na coleção cujo nome ele traz (veja colecoes_por_nome). Sem coleção no nome, fica sem coleção."""
     linhas, precos = [], []
+    donos = colecoes_por_nome(conexao)
     for p in produtos:
-        dono = next((id_ for nome, id_ in nomes if nome and nome in normalizar(p.nome)), None)
-        if not dono or p.medio is None:
+        preco = p.medio or p.menor
+        if preco is None:
             continue
+        dono = donos(p)
         linhas.append((f"liga:{p.codigo}", dono, p.nome, p.tipo, p.url, p.imagem, p.regiao))
-        precos.append((f"liga:{p.codigo}", quando, p.medio, p.menor, p.maior))
+        precos.append((f"liga:{p.codigo}", quando, preco, p.menor, p.maior))
     with conexao.transaction(), conexao.cursor() as cur:
         cur.executemany("""
             insert into sealed_products (id, set_id, name, kind, url, image, region) values (%s, %s, %s, %s, %s, %s, %s)
-            on conflict (id) do update set set_id = excluded.set_id, name = excluded.name, kind = excluded.kind,
-              url = excluded.url, image = coalesce(excluded.image, sealed_products.image), region = excluded.region""", linhas)
+            on conflict (id) do update set set_id = excluded.set_id, name = excluded.name,
+              kind = excluded.kind, url = excluded.url, image = coalesce(excluded.image, sealed_products.image), region = excluded.region""", linhas)
         cur.executemany("""
             insert into sealed_prices (product_id, source, captured_at, currency, price, brl, min_brl, max_brl)
             values (%s, 'liga', %s, 'BRL', %s, %s, %s, %s) on conflict do nothing""",
-            [(id_, q, medio, medio, menor, maior) for id_, q, medio, menor, maior in precos])
+            [(id_, q, preco, preco, menor, maior) for id_, q, preco, menor, maior in precos])
     run.somar("lacrados", len(linhas))
     run.somar("ignorados", len(produtos) - len(linhas))
+    return len(linhas)
 
 
 def rodizio(conexao, fonte: Liga, *, carta_antes: bool = False) -> str | None:
-    """Próximo trabalho da Liga: pedido de quem abriu a carta, depois os lacrados vencidos das coleções novas (uma busca
-    por coleção a cada dois dias), depois uma coleção, depois o rodízio por carta.
+    """Próximo trabalho da Liga: pedido de quem abriu a carta, depois as buscas de lacrados vencidas (coleções dos
+    últimos 5 anos e categorias inteiras), depois uma coleção, depois o rodízio por carta.
     Com `carta_antes`, a carta prioritária da fila (carteira, desejos, mais vistas) passa na frente da coleção: as
     240 páginas por dia que o robots.txt permite não podem ir todas para coleções."""
     if conexao.execute("select 1 from collection_requests where status = 'queued' and source = 'liga' and priority = 0 limit 1").fetchone():
         return atender_pedido(conexao, fonte)
     if carta_antes and conexao.execute("select 1 from collection_requests where status = 'queued' and source = 'liga' limit 1").fetchone():
         return atender_pedido(conexao, fonte)
+    planejar_lacrados(conexao)
     lacrados = proxima_busca_lacrados(conexao)
     if lacrados:
         try:

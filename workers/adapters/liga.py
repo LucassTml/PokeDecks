@@ -472,30 +472,60 @@ def tipo_do_produto(nome: str) -> str | None:
     return next((tipo for tipo, padrao in regras if re.search(padrao, n)), "outro")
 
 
+# Categorias de produto da Liga (busca "categ=N searchprod=1"). Acessórios (sleeves, playmats, broches...) ficam de fora.
+CATEGORIAS = {"10": "caixa", "27": "etb", "25": "blister", "21": "booster", "28": "box", "24": "lata", "38": "box",
+              "57": "box", "26": "outro"}
+
+
+def _produto(link, imagem, precos: list[Decimal | None], categoria: str | None) -> ProdutoLiga | None:
+    url = urljoin(BASE, str(link["href"]))
+    codigo = next(iter(parse_qs(urlsplit(url).query).get("pcode", [])), "")
+    if not url_segura(url) or not codigo.isdigit():
+        return None
+    rotulo = unescape(link.get_text(" ", strip=True)) or unescape(next(iter(parse_qs(urlsplit(url).query).get("prod", [])), ""))
+    prefixo = re.match(r"\(([A-Z-]+)\)\s*", rotulo)
+    regiao = REGIOES.get(prefixo[1], prefixo[1].lower()) if prefixo else "br"
+    nome = rotulo[prefixo.end():] if prefixo else rotulo
+    if categoria is not None and categoria not in CATEGORIAS:
+        return None
+    tipo = tipo_do_produto(nome)
+    if not tipo:
+        return None
+    # A categoria da Liga decide caixa, ETB, blister e lata; para boxes e kits, o nome diz mais (kit de blisters é blister).
+    if categoria in ("10", "27", "25", "24", "21") or (tipo == "outro" and categoria):
+        tipo = CATEGORIAS[categoria]
+    fonte = str(imagem["data-src"]) if imagem else ""
+    return ProdutoLiga(codigo=codigo, nome=nome, regiao=regiao, tipo=tipo, url=url,
+                       imagem=("https:" + fonte) if fonte.startswith("//") else None, menor=precos[0], medio=precos[1], maior=precos[2])
+
+
 def ler_produtos(html: bytes) -> list[ProdutoLiga]:
-    """Produtos da grade da busca (`div.mtg-single` com `mtg-name-prod`). Cartas da mesma grade ficam de fora."""
+    """Produtos da busca, nos dois layouts da Liga: a grade antiga (`div.mtg-single`, com menor, médio e maior preço)
+    e os cartões novos (`div.card-lg`, com "À partir de" e a categoria). Cartas da mesma página ficam de fora."""
+    sopa = BeautifulSoup(html, "html.parser")
     produtos: dict[str, ProdutoLiga] = {}
-    for bloco in BeautifulSoup(html, "html.parser").select("div.mtg-single"):
+    for bloco in sopa.select("div.mtg-single"):
         link = bloco.select_one(".mtg-name-prod a[href]")
+        if link:
+            precos = [_reais(no.get_text()) if (no := bloco.select_one(f".price-{campo}")) else None for campo in ("min", "avg", "max")]
+            if (p := _produto(link, bloco.select_one("img[data-src]"), precos, None)):
+                produtos[p.codigo] = p
+    for bloco in sopa.select("div.card-lg"):
+        link = bloco.select_one(".card-title a[href*='prod/view']")
         if not link:
             continue
-        url = urljoin(BASE, str(link["href"]))
-        codigo = next(iter(parse_qs(urlsplit(url).query).get("pcode", [])), "")
-        if not url_segura(url) or not codigo.isdigit():
-            continue
-        rotulo = unescape(link.get_text(" ", strip=True))
-        prefixo = re.match(r"\(([A-Z-]+)\)\s*", rotulo)
-        regiao = REGIOES.get(prefixo[1], prefixo[1].lower()) if prefixo else "br"
-        nome = rotulo[prefixo.end():] if prefixo else rotulo
-        tipo = tipo_do_produto(nome)
-        if not tipo:
-            continue
-        imagem = bloco.select_one("img[data-src]")
-        precos = [_reais(no.get_text()) if (no := bloco.select_one(f".price-{campo}")) else None for campo in ("min", "avg", "max")]
-        produtos[codigo] = ProdutoLiga(codigo=codigo, nome=nome, regiao=regiao, tipo=tipo, url=url,
-                                       imagem=("https:" + str(imagem["data-src"])) if imagem and str(imagem["data-src"]).startswith("//") else None,
-                                       menor=precos[0], medio=precos[1], maior=precos[2])
+        menor = _reais(no.get_text()) if (no := bloco.select_one(".smallest-price")) else None
+        secao = bloco.select_one(".card-section a[href]")
+        achada = re.search(r"categ(?:=|%3D)(\d+)", str(secao["href"])) if secao else None
+        if (p := _produto(link, bloco.select_one("img[data-src]"), [menor, None, None], achada[1] if achada else "")):
+            produtos.setdefault(p.codigo, p)
     return list(produtos.values())
+
+
+def total_da_busca(html: bytes) -> int | None:
+    """Quantos itens a busca encontrou (a página mostra até 40 e carrega o resto sob demanda)."""
+    achado = re.search(rb"mcards\.setTotalReg\((\d+)\)", html)
+    return int(achado[1]) if achado else None
 
 
 class Liga:
@@ -513,9 +543,9 @@ class Liga:
     def buscar_edicoes(self) -> list[Edicao]:
         return ler_edicoes(self.cliente.get(URL_EDICOES).corpo)
 
-    def buscar_produtos(self, termo: str) -> tuple[list[ProdutoLiga], datetime]:
+    def buscar_produtos(self, termo: str) -> tuple[list[ProdutoLiga], int | None, datetime]:
         resposta = self.cliente.get(url_busca(termo))
-        return ler_produtos(resposta.corpo), resposta.quando
+        return ler_produtos(resposta.corpo), total_da_busca(resposta.corpo), resposta.quando
 
     def buscar_colecao(self, codigo: str) -> tuple[list[ItemColecao], datetime]:
         resposta = self.cliente.get(url_colecao(codigo))

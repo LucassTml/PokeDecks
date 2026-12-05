@@ -8,7 +8,8 @@ import { Vazio } from '../ui';
 export function Logo({ c }: { c: Pick<Colecao, 'logo' | 'name'> }) {
   const [falhou, setFalhou] = useState(false);
   // eslint-disable-next-line @next/next/no-img-element
-  if (c.logo && !falhou) return <img src={`${c.logo}.webp`} alt="" loading="lazy" onError={() => setFalhou(true)} className="max-h-14 max-w-full object-contain" />;
+  // O banco guarda o endereço completo do logo (TCGdex com .webp, ou o da coleção em inglês no pokemontcg.io).
+  if (c.logo && !falhou) return <img src={c.logo} alt="" loading="lazy" onError={() => setFalhou(true)} className="max-h-14 max-w-full object-contain" />;
   return <span className="text-center text-sm font-medium text-ink-2">{c.name}</span>;
 }
 

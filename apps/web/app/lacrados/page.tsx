@@ -9,11 +9,11 @@ export const metadata: Metadata = {
 };
 
 export default async function Pagina() {
-  const itens = await lacradosNovos();
+  const itens = await lacradosNovos(60, true);
   return (
     <div className="page">
       <h1 className="h1">Lacrados</h1>
-      <p className="sub mb-6 mt-1 max-w-2xl">Caixas de booster, Treinador Avançado, blisters, boosters e boxes das coleções em português dos últimos 18 meses. O preço é dos anúncios na Liga: o menor, para quem quer comprar agora, e o médio.</p>
+      <p className="sub mb-6 mt-1 max-w-2xl">Caixas de booster, Treinador Avançado, blisters, boosters e boxes das coleções em português dos últimos 5 anos, mais os boxes com carta promocional, latas e kits. O preço é dos anúncios na Liga: o menor, para quem quer comprar agora, e o médio.</p>
       <ListaLacrados itens={itens} />
     </div>
   );

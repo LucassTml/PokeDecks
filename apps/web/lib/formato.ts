@@ -59,13 +59,18 @@ export const urlColecao = (id: string) => `/colecao/${rota(id)}`;
 export const buscaLiga = (nome: string, colecao?: string | null) =>
   `https://www.ligapokemon.com.br/?view=cards/search&card=${encodeURIComponent(colecao ? `${nome} ed=${colecao}` : nome)}`;
 const TCGPLAYER = 'https://tcgplayer-cdn.tcgplayer.com/product/';
-/** Endereço da imagem: base do TCGdex (que recebe o tamanho) ou produto do TCGplayer, usado como reserva. */
+const SCRYDEX = 'https://images.scrydex.com/';
+/** Endereço da imagem: base do TCGdex (que recebe o tamanho), ou de reserva: produto do TCGplayer ou carta do pokemontcg.io. */
 export const imagem = (base: string | null, tamanho: 'low' | 'high' = 'low') =>
-  !base ? null : base.startsWith(TCGPLAYER) ? `${base}_${tamanho === 'high' ? '400w' : '200w'}.jpg` : `${base}/${tamanho}.webp`;
+  !base ? null
+    : base.startsWith(TCGPLAYER) ? `${base}_${tamanho === 'high' ? '400w' : '200w'}.jpg`
+    : base.startsWith(SCRYDEX) ? `${base}/${tamanho === 'high' ? 'large' : 'small'}`
+    : `${base}/${tamanho}.webp`;
 /** De onde veio a imagem de reserva, para a página da carta avisar. */
 export const ORIGEM_IMAGEM: Record<string, string> = {
   tcgdex_en: 'Imagem da carta em inglês: o TCGdex não tem a foto desta impressão.',
   tcgplayer: 'Imagem do produto no TCGplayer: o TCGdex não tem a foto desta impressão.',
+  pokemontcg: 'Imagem da carta em inglês (pokemontcg.io): o TCGdex não tem a foto desta impressão.',
 };
 
 // O catálogo japonês traz as raridades em inglês.
