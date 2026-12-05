@@ -137,3 +137,17 @@ def test_adapter_recusa_endereco_de_outro_dominio(cliente_falso):
 @pytest.mark.parametrize("arquivo", sorted((PASTA / "reais").glob("*.html")) if (PASTA / "reais").exists() else [])
 def test_paginas_reais_salvas_pelo_usuario(arquivo):
     assert ler_pagina(arquivo.read_bytes(), AGORA).leituras("teste")
+
+
+def test_busca_na_colecao_escolhe_a_impressao_de_mesmo_numero():
+    from workers.jobs.liga import buscar_na_colecao
+
+    class Fonte:
+        def buscar_candidatos(self, termo):
+            assert termo == "Master Ball ed=PLB"
+            return [Candidato(Identidade("Master Ball", numero="94/101"), f"{BASE}?view=cards/card&card=Master+Ball+(94/101)&ed=PLB&num=94"),
+                    Candidato(Identidade("Master Ball", numero="143/165"), f"{BASE}?view=cards/card&card=Master+Ball+(143/165)&ed=EX&num=143")]
+
+    # A Liga numera 94/101 nas coleções antigas; o catálogo pode trazer 094.
+    assert buscar_na_colecao(Fonte(), "Master Ball", "094", "PLB").endswith("ed=PLB&num=94")
+    assert buscar_na_colecao(Fonte(), "Master Ball", "95", "PLB") is None

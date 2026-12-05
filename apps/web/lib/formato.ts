@@ -36,6 +36,8 @@ export const FONTES: Record<string, string> = {
 };
 export const TIPOS_PRECO: Record<string, string> = { pedido: 'preço pedido', vendido: 'preço vendido', referencia: 'referência de mercado' };
 /** A Liga publica só a faixa de unidades vendidas: o banco guarda o piso dela (1 significa menos de 5). */
+/** Período da média vendida que cada fonte publica junto das leituras. */
+export const JANELA_VENDIDO: Record<string, string> = { liga: 'média de 3 meses', cardmarket: 'média de 30 dias' };
 export const faixaVendas = (piso: number) => (piso < 5 ? 'menos de 5 vendas em 3 meses' : `mais de ${num(piso)} vendas em 3 meses`);
 export const CONDICOES = ['M', 'NM', 'SP', 'MP', 'HP', 'D'] as const;
 export const NOME_CONDICAO: Record<string, string> = {
@@ -53,7 +55,9 @@ export const idDaRota = (v: string) => decodificar(v).replace(/^(pt|ja)[-:]/, '$
 export const urlCarta = (id: string, variante?: string | null) =>
   `/carta/${rota(id)}${variante ? `?v=${encodeURIComponent(variante.split('|').slice(1).join('|'))}` : ''}`;
 export const urlColecao = (id: string) => `/colecao/${rota(id)}`;
-export const buscaLiga = (nome: string) => `https://www.ligapokemon.com.br/?view=cards/search&card=${encodeURIComponent(nome)}`;
+/** Busca na Liga. Com o código da coleção ("nome ed=CÓDIGO"), a Liga traz só as impressões daquela coleção, em geral uma só. */
+export const buscaLiga = (nome: string, colecao?: string | null) =>
+  `https://www.ligapokemon.com.br/?view=cards/search&card=${encodeURIComponent(colecao ? `${nome} ed=${colecao}` : nome)}`;
 const TCGPLAYER = 'https://tcgplayer-cdn.tcgplayer.com/product/';
 /** Endereço da imagem: base do TCGdex (que recebe o tamanho) ou produto do TCGplayer, usado como reserva. */
 export const imagem = (base: string | null, tamanho: 'low' | 'high' = 'low') =>

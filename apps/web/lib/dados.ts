@@ -11,6 +11,8 @@ export const CAMPOS_GUIA = 'variant_id,current_brl,current_kind,current_at,refer
 export interface DadosCarta {
   carta: CartaLista; variantes: Variante[]; mercado: Mercado[]; precos: PrecoAtual[]; historico: PontoPreco[]; volume: PontoVenda[]; vendas: Venda[];
   selos: SeloDia[]; vinculos: Vinculo[]; equivalentes: CartaLista[]; justo: { variant_id: string; sales_used: number; method: string } | null;
+  /** Código da coleção na Liga: deixa a busca de lá restrita à coleção da carta. */
+  ligaCode: string | null;
 }
 
 /** O PostgREST devolve no máximo 1000 linhas por vez. */
@@ -29,7 +31,7 @@ export async function carregarCarta(id: string): Promise<DadosCarta | null> {
   const variantes = await ler<Variante[]>(db.from('card_variants').select('id,card_id,finish,is_primary').eq('card_id', id).order('is_primary', { ascending: false }).order('finish'));
   const ids = variantes.map(v => v.id);
   const par = carta.language === 'ja' ? 'pt_card_id' : 'ja_card_id';
-  const [mercado, precos, historico, volume, vendas, selos, vinculos, pares, justos] = await Promise.all([
+  const [mercado, precos, historico, volume, vendas, selos, vinculos, pares, justos, colecao] = await Promise.all([
     ler<Mercado[]>(db.from('variant_market').select('*').in('variant_id', ids)),
     ler<PrecoAtual[]>(db.from('latest_prices').select('*').in('variant_id', ids)),
     tudo<PontoPreco>((de, ate) => db.from('daily_prices').select('variant_id,source,kind,day,brl,min_brl,max_brl').in('variant_id', ids).order('day').order('variant_id').order('source').range(de, ate)),
@@ -39,9 +41,10 @@ export async function carregarCarta(id: string): Promise<DadosCarta | null> {
     ler<Vinculo[]>(db.from('source_mappings').select('variant_id,source,external_id,url,status').in('variant_id', ids).in('status', ['approved', 'automatic'])),
     ler<Record<string, string>[]>(db.from('card_equivalents').select('ja_card_id,pt_card_id').eq(carta.language === 'ja' ? 'ja_card_id' : 'pt_card_id', id).eq('status', 'approved')),
     ler<{ variant_id: string; sales_used: number; method: string }[]>(db.from('fair_prices').select('variant_id,sales_used,method').in('variant_id', ids).order('day', { ascending: false }).limit(1)),
+    ler<{ liga_code: string | null }[]>(db.from('sets').select('liga_code').eq('id', carta.set_id).limit(1)),
   ]);
   const equivalentes = pares.length ? await ler<CartaLista[]>(db.from('card_list').select(CAMPOS_LISTA).in('id', pares.map(p => p[par]))) : [];
-  return { carta, variantes, mercado, precos, historico, volume, vendas, selos, vinculos, equivalentes, justo: justos[0] ?? null };
+  return { carta, variantes, mercado, precos, historico, volume, vendas, selos, vinculos, equivalentes, justo: justos[0] ?? null, ligaCode: colecao[0]?.liga_code ?? null };
 }
 
 export const cartasDaColecao = (id: string) =>

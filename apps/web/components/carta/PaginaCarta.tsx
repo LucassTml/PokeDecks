@@ -16,7 +16,7 @@ import { ColetaLiga } from './ColetaLiga';
 import { Explicacao } from './Explicacao';
 import { GraficoPreco } from './GraficoPreco';
 import { MypPreco, vinculoMypValido } from './MypPreco';
-import { Comparacao, TabelaFontes } from './Tabelas';
+import { Comparacao, ResumoVendas, TabelaFontes } from './Tabelas';
 
 export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta; curva: PontoCurva[]; hoje: string; ia: boolean }) {
   const [dados, setDados] = useState(inicial);
@@ -85,7 +85,7 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
             )}
             {id && <div className="mt-4 empty:hidden"><ColetaLiga key={id} carta={carta.id} variante={id} aoConcluir={recarregar} /></div>}
             <div className="mt-4 flex flex-wrap gap-2">
-              <a href={vinculoLiga ?? buscaLiga(carta.name_en || carta.name)} target="_blank" rel="noopener noreferrer" className={botao({ tipo: 'secundario' })}>{vinculoLiga ? 'Ver na Liga' : 'Buscar na Liga'}<ExternalLink size={15} aria-hidden /></a>
+              <a href={vinculoLiga ?? buscaLiga(carta.name_en || carta.name, dados.ligaCode)} target="_blank" rel="noopener noreferrer" className={botao({ tipo: 'secundario' })}>{vinculoLiga ? 'Ver na Liga' : 'Buscar na Liga'}<ExternalLink size={15} aria-hidden /></a>
               <Link href={`/comparar?a=${encodeURIComponent(carta.id)}`} className={botao({ tipo: 'discreto' })}><GitCompareArrows size={16} aria-hidden />Comparar</Link>
             </div>
           </section>
@@ -108,19 +108,19 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
         {ia && id && <Explicacao key={`ia${id}`} variante={id} />}
         <TabelaFontes precos={meu.precos} ingles={carta.language === 'pt'} />
         <Comparacao carta={carta} precos={meu.precos} equivalentes={dados.equivalentes} />
-        <section aria-labelledby="t-vendas" className="panel p-4 sm:p-5">
-          <Titulo id="t-vendas" ajuda="Vendas concluídas, quando a fonte informa. São separadas dos anúncios.">Últimas vendas</Titulo>
-          {meu.vendas.length ? (
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Últimas vendas"><table className="tabela"><thead><tr><th>Data</th><th>Fonte</th><th>Estado</th><th className="num">Quantidade</th><th className="num">Preço</th></tr></thead>
+        <section aria-labelledby="t-vendas" className="panel flex flex-col gap-4 p-4 sm:p-5">
+          <Titulo id="t-vendas" ajuda="Vendas concluídas, separadas dos anúncios. Cada fonte publica um resumo: a Liga, a média de 3 meses; o Cardmarket, as médias de 1, 7 e 30 dias; o TCGplayer, o preço de mercado calculado pelas últimas vendas.">Últimas vendas</Titulo>
+          {meu.vendas.length > 0 && (
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Vendas uma a uma"><table className="tabela"><thead><tr><th>Data</th><th>Fonte</th><th>Estado</th><th className="num">Quantidade</th><th className="num">Preço</th></tr></thead>
               <tbody>{meu.vendas.map(v => <tr key={v.id}><td>{data(v.sold_at)}</td><td>{FONTES[v.source] ?? v.source}</td><td>{v.condition ? condicao(v.condition) : '–'}</td><td className="num">{num(v.quantity)}</td><td className="num">{brl(v.brl)}</td></tr>)}</tbody></table></div>
-          ) : (
-            <div className="sub flex flex-col gap-2">
-              <p>{m?.sold_90_units != null
-                ? `Resumo publicado pela Liga para os últimos 3 meses: ${faixaVendas(m.sold_90_units)}, em média a ${brl(m.sold_90_avg_brl)}.`
-                : 'Nenhuma fonte lida pelo PokeDecks informou vendas concluídas desta carta. Os sinais do selo que dependem delas ficam desligados.'}</p>
-              {vinculoLiga && <p>A lista venda por venda e o histórico de preços ficam na própria Liga, para quem entra com a conta de lá. <a className="link inline-flex items-center gap-1" href={vinculoLiga} target="_blank" rel="noopener noreferrer">Ver vendas na Liga<ExternalLink size={13} aria-hidden /></a></p>}
-            </div>
           )}
+          <ResumoVendas precos={meu.precos} mercado={m} ingles={carta.language === 'pt'} />
+          <div className="sub flex flex-col gap-2">
+            {!meu.vendas.length && !meu.precos.some(p => p.kind === 'vendido' || (p.source === 'tcgplayer' && p.kind === 'referencia')) && m?.sold_90_avg_brl == null &&
+              <p>Nenhuma fonte lida pelo PokeDecks informou vendas concluídas desta carta. Os sinais do selo que dependem delas ficam desligados.</p>}
+            {m?.sold_90_avg_brl == null && !vinculoLiga && <p>O resumo de vendas da Liga aparece quando a página desta carta for lida pela fila.</p>}
+            {vinculoLiga && <p>A lista venda por venda e o histórico de preços ficam na própria Liga, para quem entra com a conta de lá. <a className="link inline-flex items-center gap-1" href={vinculoLiga} target="_blank" rel="noopener noreferrer">Ver vendas na Liga<ExternalLink size={13} aria-hidden /></a></p>}
+          </div>
         </section>
         <section aria-labelledby="t-dados" className="panel p-4 sm:p-5">
           <Titulo id="t-dados">Dados da carta</Titulo>

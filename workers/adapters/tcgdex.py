@@ -58,12 +58,24 @@ def _decimal(valor: Any) -> Decimal | None:
     return Decimal(str(valor)) if valor else None
 
 
-def _leitura(fonte: str, bloco: dict, variante: str, *, medio, minimo=None, maximo=None, produto=None) -> LeituraPreco | None:
+def _leitura(fonte: str, bloco: dict, variante: str, *, medio, minimo=None, maximo=None, produto=None,
+             tipo: str = "referencia", condicao: str = "unspecified") -> LeituraPreco | None:
     if not bloco.get("updated") or not bloco.get("unit") or not medio or medio <= 0:
         return None
     return LeituraPreco(fonte=fonte, variante=variante, quando=datetime.fromisoformat(bloco["updated"].replace("Z", "+00:00")),
                         moeda=bloco["unit"], medio=_decimal(medio), minimo=_decimal(minimo), maximo=_decimal(maximo),
-                        tipo="referencia", id_externo=str(produto) if produto else None)
+                        tipo=tipo, condicao=condicao, id_externo=str(produto) if produto else None)
+
+
+# Médias de vendas concluídas que o Cardmarket publica (avg1, avg7, avg30). A de 30 dias é o "preço vendido" da fonte;
+# as de 1 e 7 dias ficam em condições próprias, fora da tabela de fontes e do gráfico, para o quadro de vendas.
+JANELAS_VENDIDAS_CARDMARKET = (("avg30", "unspecified"), ("avg7", "media_7d"), ("avg1", "media_1d"))
+
+
+def vendidas_cardmarket(cm: dict, variante: str, sufixo: str) -> list[LeituraPreco]:
+    leituras = (_leitura("cardmarket", cm, variante, medio=cm.get(campo + sufixo), produto=cm.get("idProduct"),
+                         tipo="vendido", condicao=condicao) for campo, condicao in JANELAS_VENDIDAS_CARDMARKET)
+    return [leitura for leitura in leituras if leitura]
 
 
 CHAVES_TCGPLAYER = {"holo": ("holofoil", "holo"), "reverse": ("reverse-holofoil", "reverse"), "normal": ("normal",),
@@ -103,6 +115,7 @@ def variantes_e_precos(bruto: dict, carta: str) -> tuple[list[FichaVariante], li
         ):
             if leitura:
                 precos.append(leitura)
+        precos.extend(vendidas_cardmarket(cm, chave, sufixo))
     return list(variantes.values()), precos
 
 

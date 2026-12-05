@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { brl, condicao, data, decimal, faixaVendas, FONTES, num, TIPOS_PRECO, urlCarta } from '../../lib/formato';
-import type { CartaLista, PrecoAtual } from '../../lib/tipos';
+import { brl, condicao, data, decimal, faixaVendas, FONTES, JANELA_VENDIDO, num, TIPOS_PRECO, urlCarta } from '../../lib/formato';
+import type { CartaLista, Mercado, PrecoAtual } from '../../lib/tipos';
 import { Atualizado, Tempo } from '../Tempo';
 import { Titulo } from '../ui';
 
@@ -58,7 +58,7 @@ export function TabelaFontes({ precos, ingles }: { precos: PrecoAtual[]; ingles:
           <thead><tr><th>Fonte</th><th className="num">Menor</th><th className="num">Médio</th><th className="num">Maior</th><th className="num">Anúncios</th><th>Atualização</th></tr></thead>
           <tbody>{gerais.map(p => (
             <tr key={p.source + p.kind + p.condition}>
-              <td><span className="font-medium">{FONTES[p.source] ?? p.source}</span><span className="block text-xs text-ink-3">{TIPOS_PRECO[p.kind]}{p.kind === 'vendido' ? `, ${faixaVendas(p.offers ?? 1)}` : ''}{p.source === 'liga' ? ' · todos os estados e acabamentos' : ''}{ingles && ['tcgplayer', 'cardmarket'].includes(p.source) ? ' · carta em inglês' : ''}</span></td>
+              <td><span className="font-medium">{FONTES[p.source] ?? p.source}</span><span className="block text-xs text-ink-3">{TIPOS_PRECO[p.kind]}{p.kind === 'vendido' ? `, ${p.source === 'liga' ? faixaVendas(p.offers ?? 1) : JANELA_VENDIDO[p.source] ?? 'média'}` : ''}{p.source === 'liga' ? ' · todos os estados e acabamentos' : ''}{ingles && ['tcgplayer', 'cardmarket'].includes(p.source) ? ' · carta em inglês' : ''}</span></td>
               <td className="num">{brl(p.min_brl, '–')}</td>
               <td className="num font-medium">{brl(p.average == null ? null : p.brl, '–')}{original(p) && <span className="block whitespace-nowrap text-xs font-normal text-ink-3">{original(p)}</span>}</td>
               <td className="num">{brl(p.max_brl, '–')}</td>
@@ -82,5 +82,37 @@ export function TabelaFontes({ precos, ingles }: { precos: PrecoAtual[]; ingles:
         </details>
       )}
     </section>
+  );
+}
+
+const JANELAS_CARDMARKET: [string, string][] = [['media_1d', 'último dia'], ['media_7d', 'últimos 7 dias'], ['unspecified', 'últimos 30 dias']];
+
+/** Vendas concluídas resumidas por fonte: o que cada uma publica de forma aberta, sem a lista venda por venda. */
+export function ResumoVendas({ precos, mercado, ingles }: { precos: PrecoAtual[]; mercado: Mercado | undefined; ingles: boolean }) {
+  const emIngles = ingles ? ' · carta em inglês' : '';
+  const linhas: { chave: string; fonte: string; periodo: string; valor: number; detalhe: string; quando: string | null }[] = [];
+  if (mercado?.sold_90_avg_brl != null) linhas.push({ chave: 'liga', fonte: 'Liga', periodo: 'últimos 3 meses', valor: mercado.sold_90_avg_brl,
+    detalhe: `${faixaVendas(mercado.sold_90_units ?? 1)}${mercado.sold_90_min_brl != null ? `, menor ${brl(mercado.sold_90_min_brl)}` : ''}`, quando: mercado.sold_90_at });
+  for (const [condicao, periodo] of JANELAS_CARDMARKET) {
+    const p = precos.find(x => x.source === 'cardmarket' && x.kind === 'vendido' && x.condition === condicao);
+    if (p) linhas.push({ chave: `cm${condicao}`, fonte: 'Cardmarket', periodo, valor: p.brl, detalhe: `média das vendas na Europa${emIngles}`, quando: p.captured_at });
+  }
+  const tcg = precos.find(x => x.source === 'tcgplayer' && x.kind === 'referencia' && x.condition === 'unspecified');
+  if (tcg) linhas.push({ chave: 'tcg', fonte: 'TCGplayer', periodo: 'vendas recentes', valor: tcg.brl, detalhe: `preço de mercado, calculado pelas últimas vendas nos EUA${emIngles}`, quando: tcg.captured_at });
+  if (!linhas.length) return null;
+  return (
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Resumo de vendas por fonte">
+      <table className="tabela">
+        <thead><tr><th>Fonte</th><th>Período</th><th className="num">Preço médio vendido</th><th>Atualização</th></tr></thead>
+        <tbody>{linhas.map(l => (
+          <tr key={l.chave}>
+            <td><span className="font-medium">{l.fonte}</span><span className="block text-xs text-ink-3">{l.detalhe}</span></td>
+            <td className="whitespace-nowrap">{l.periodo}</td>
+            <td className="num font-medium">{brl(l.valor)}</td>
+            <td className="whitespace-nowrap text-xs text-ink-2">{l.quando ? <Tempo valor={l.quando} /> : '–'}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
   );
 }

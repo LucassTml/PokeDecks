@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from psycopg.types.json import Json
 
-from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, confere, corresponder,
+from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, _numero, confere, corresponder,
                              ler_colecao, ler_pagina, ligar_colecao, ligar_edicoes, url_carta, url_colecao, url_item, url_segura)
 from ..banco import Cambio, Execucao, RitmoBanco, execucao, gravar_precos, reais
 from ..config import carregar
@@ -18,7 +18,7 @@ from ..rede import Arquivo, Cliente, FonteBloqueada, FonteIndisponivel
 
 CARTA = """
     select v.id as variant_id, v.finish, c.id as card_id, c.name, c.name_en, c.number, c.language, s.tcg_id as set_code, s.official,
-           s.liga_code, v.is_primary, m.status, m.url
+           s.liga_code, s.id as set_id, s.liga_checked, v.is_primary, m.status, m.url
     from card_variants alvo join card_variants v on v.card_id = alvo.card_id
     join cards c on c.id = v.card_id join sets s on s.id = c.set_id
     left join source_mappings m on m.variant_id = v.id and m.source = 'liga'
@@ -66,18 +66,38 @@ def vincular(conexao, variante: str, status: str, confianca: float, url: str | N
             for c in list(candidatos)[:20] if url_segura(c.url)])))
 
 
+def buscar_na_colecao(fonte: Liga, nome: str, numero: str, codigo: str) -> str | None:
+    """A busca "nome ed=CÓDIGO" da Liga traz só as impressões daquela coleção: vale a de mesmo número.
+    Mais seguro que montar o link, porque a numeração da Liga varia (94/101 nas antigas, 094/101 nas novas)."""
+    achados = {c.url for c in fonte.buscar_candidatos(f"{nome} ed={codigo}")
+               if dict(parse_qsl(urlsplit(c.url).query)).get("ed", "").casefold() == codigo.casefold()
+               and _numero(c.identidade.numero) == _numero(numero)}
+    return achados.pop() if len(achados) == 1 else None
+
+
 def processar(conexao, fonte: Liga, variante: str) -> tuple[str, dict]:
     """Mapeia (se preciso) e coleta a carta da variante. Devolve a situação e as contagens."""
     linhas = conexao.execute(CARTA, (variante,)).fetchall()
     carta = linhas[0]
     nomes = [carta["name_en"], carta["name"]]
     confirmado = next((r["url"] for r in linhas if r["status"] in ("approved", "automatic") and r["url"]), None)
+    if not confirmado and carta["liga_code"] and carta["liga_checked"] is None:
+        # Coleção nunca lida: uma página dela vincula e precifica todas as cartas de uma vez, em vez de uma só.
+        with execucao(conexao, "liga_colecao") as run:
+            coletar_colecao(conexao, fonte, {"id": carta["set_id"], "liga_code": carta["liga_code"]}, run)
+        metricas_da_colecao(conexao, carta["set_id"])
+        linhas = conexao.execute(CARTA, (variante,)).fetchall()
+        confirmado = next((r["url"] for r in linhas if r["status"] in ("approved", "automatic") and r["url"]), None)
     if confirmado:
         url = confirmado
         if not url_segura(url):
             raise ValueError("O link aprovado não é da Liga Pokémon.")
     elif carta["liga_code"]:
-        url = url_carta(nomes[0] or nomes[1], carta["number"], carta["official"], carta["liga_code"])
+        url = buscar_na_colecao(fonte, nomes[0] or nomes[1], carta["number"], carta["liga_code"])
+        if not url:
+            for r in linhas:
+                vincular(conexao, r["variant_id"], "pending", 0, None, "A busca da Liga na coleção não trouxe esta carta pelo número.")
+            return "pending_match", {}
     else:
         candidatos = fonte.buscar_candidatos(nomes[0] or nomes[1])
         achado = corresponder(Identidade(nomes[0] or nomes[1], "", carta["number"]), candidatos)

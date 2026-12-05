@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { FONTES, TIPOS_PRECO } from '../../lib/formato';
+import { FONTES, JANELA_VENDIDO, TIPOS_PRECO } from '../../lib/formato';
 import type { PontoPreco, PontoVenda } from '../../lib/tipos';
 import { Grafico, Periodos, type Periodo, type Serie } from '../Grafico';
 import { Titulo } from '../ui';
@@ -11,10 +11,10 @@ const ORDEM = ['liga', 'tcgplayer', 'cardmarket', 'yuyutei'];
 export function montarSeries(historico: PontoPreco[], volume: PontoVenda[]): Serie[] {
   const series = new Map<string, Serie>();
   for (const p of historico) {
-    // O preço vendido que vem junto das leituras é o resumo de 3 meses da fonte, não a venda do dia.
+    // O preço vendido que vem junto das leituras é uma média da fonte (3 meses na Liga, 30 dias no Cardmarket), não a venda do dia.
     const resumo = p.kind === 'vendido';
     const id = resumo ? `${p.source}:vendido3m` : `${p.source}:${p.kind}`;
-    const s = series.get(id) ?? { id, rotulo: `${FONTES[p.source] ?? p.source} · ${TIPOS_PRECO[p.kind] ?? p.kind}${resumo ? ' (média de 3 meses)' : ''}`, cor: `--c-${p.source}`, pontos: [], faixa: !resumo, tracejada: resumo };
+    const s = series.get(id) ?? { id, rotulo: `${FONTES[p.source] ?? p.source} · ${TIPOS_PRECO[p.kind] ?? p.kind}${resumo ? ` (${JANELA_VENDIDO[p.source] ?? 'média'})` : ''}`, cor: `--c-${p.source}`, pontos: [], faixa: !resumo, tracejada: resumo };
     s.pontos.push({ day: p.day, valor: p.brl, min: p.min_brl, max: p.max_brl });
     series.set(id, s);
   }
