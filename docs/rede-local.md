@@ -85,3 +85,18 @@ Pelo endereço `http://IP:3000`, o navegador não considera a página segura (n�
 - O servidor roda a versão de produção do site (`next start`), construída com `NEXT_PUBLIC_SUPABASE_PELO_SITE=1`. Nesse modo, o navegador fala com o banco pelo próprio site, em `/supabase`, e o site repassa só as rotas de dados (`/rest/v1`) e de login (entrar, sair, criar conta, código). As rotas de administração do login ficam de fora.
 - Assim, só a porta 3000 precisa estar aberta na rede. As chaves do Supabase local são as mesmas em toda instalação, e por isso as portas do banco ficam fechadas para os outros aparelhos.
 - Não abra a porta 3000 no roteador para a internet. O site não tem https nem foi preparado para acesso de fora.
+
+## Linux: o site dorme quando ninguém usa
+
+No Linux (`./pokedecks ligar`), o site não fica ligado o tempo todo. O systemd segura a porta 3010 e, na primeira visita, liga o **porteiro** (`scripts/porteiro.py`), que:
+
+1. liga a API do banco (Kong, PostgREST e login, no Docker) e o servidor Next numa porta interna (3011, só neste computador);
+2. mostra a tela "Acordando o PokeDecks…" a quem abriu uma página, e recarrega sozinha quando o site responde (cerca de 2 a 5 segundos);
+3. repassa cada requisição com o IP de quem chamou, para o limite de pedidos da Liga continuar valendo por pessoa;
+4. depois de 10 minutos sem nenhum acesso, desliga o Next e a API e sai. A porta volta para o systemd.
+
+O banco (Postgres) e a caixa de e-mails de teste ficam sempre ligados: a fila da Liga e a atualização do dia gravam neles com ou sem visitas. Dormindo, o PokeDecks gasta cerca de 230 MB (banco e e-mails) mais a fila; acordado, uns 300 MB a mais.
+
+- Tempo até dormir: `POKEDECKS_OCIOSO_MIN=20 ./pokedecks ligar`
+- Situação: `./pokedecks status` (acordado ou dormindo); registro em `.cache/logs/porteiro.log`
+- As unidades ficam em `~/.config/systemd/user/pokedecks-porteiro.{socket,service}` e saem com `./pokedecks desligar`

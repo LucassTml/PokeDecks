@@ -4,10 +4,11 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState } from 'react';
 import { ExternalLink, GitCompareArrows } from 'lucide-react';
 import { expectativa, type PontoCurva } from '../../lib/analise';
-import { carregarCarta, type DadosCarta } from '../../lib/dados';
+import { carregarCarta, type DadosCarta, type Sugestoes } from '../../lib/dados';
 import { ORIGEM_IMAGEM, acabamento, brl, buscaLiga, condicao, data, dataHora, faixaVendas, FONTES, IDIOMAS, num, numeroImpresso, pct, raridade, TIPOS_PRECO, urlCarta, urlColecao } from '../../lib/formato';
 import { Ajuda } from '../Ajuda';
 import { CartaImagem } from '../CartaImagem';
+import { GradeCartas } from '../Cartas';
 import { Atualizado } from '../Tempo';
 import { botao, Metrica, Selo, Titulo, Variacao } from '../ui';
 import { Acoes } from './Acoes';
@@ -18,7 +19,7 @@ import { GraficoPreco } from './GraficoPreco';
 import { MypPreco, vinculoMypValido } from './MypPreco';
 import { Comparacao, ResumoVendas, TabelaFontes } from './Tabelas';
 
-export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta; curva: PontoCurva[]; hoje: string; ia: boolean }) {
+export function PaginaCarta({ inicial, curva, hoje, ia, sugestoes }: { inicial: DadosCarta; curva: PontoCurva[]; hoje: string; ia: boolean; sugestoes?: Sugestoes }) {
   const [dados, setDados] = useState(inicial);
   const { carta, variantes } = dados;
   const pedida = useSearchParams().get('v');
@@ -29,6 +30,7 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
     const desta = <T extends { variant_id: string }>(l: T[]) => l.filter(x => x.variant_id === id);
     return {
       mercado: dados.mercado.find(m => m.variant_id === id), precos: desta(dados.precos), historico: desta(dados.historico), volume: desta(dados.volume),
+      estados: desta(dados.estados),
       vendas: desta(dados.vendas), selos: desta(dados.selos), vinculos: desta(dados.vinculos),
     };
   }, [dados, id]);
@@ -104,7 +106,7 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
       </div>
 
       <div className="mt-8 flex flex-col gap-5">
-        <GraficoPreco key={id} historico={meu.historico} volume={meu.volume} internacionalEmIngles={carta.language === 'pt'} />
+        <GraficoPreco key={id} historico={meu.historico} volume={meu.volume} estados={meu.estados} precos={meu.precos} internacionalEmIngles={carta.language === 'pt'} />
         {ia && id && <Explicacao key={`ia${id}`} variante={id} />}
         <TabelaFontes precos={meu.precos} ingles={carta.language === 'pt'} />
         <Comparacao carta={carta} precos={meu.precos} equivalentes={dados.equivalentes} />
@@ -135,7 +137,29 @@ export function PaginaCarta({ inicial, curva, hoje, ia }: { inicial: DadosCarta;
             {m && <div><dt>Última leitura</dt><dd>{dataHora(m.captured_at)}</dd></div>}
           </dl>
         </section>
+        {sugestoes && <Sugeridas sugestoes={sugestoes} colecao={carta.set_name} setId={carta.set_id} />}
       </div>
     </div>
+  );
+}
+
+function Sugeridas({ sugestoes: s, colecao, setId }: { sugestoes: Sugestoes; colecao: string; setId: string }) {
+  const verTudo = (href: string, texto: string) => <Link href={href} className="link text-sm">{texto}</Link>;
+  if (!s.pokemon.length && !s.colecao.length) return null;
+  return (
+    <>
+      {s.pokemon.length > 0 && (
+        <section aria-labelledby="t-mesmo-pokemon" className="mt-4">
+          <Titulo id="t-mesmo-pokemon" acao={s.dex != null ? verTudo(`/pokemon/${s.dex}`, 'Ver todas') : undefined}>Mais cartas de {s.especie ?? 'este Pokémon'}</Titulo>
+          <GradeCartas cartas={s.pokemon} mostrarColecao />
+        </section>
+      )}
+      {s.colecao.length > 0 && (
+        <section aria-labelledby="t-mesma-colecao" className="mt-4">
+          <Titulo id="t-mesma-colecao" acao={verTudo(urlColecao(setId), 'Ver coleção')}>Mais de {colecao}</Titulo>
+          <GradeCartas cartas={s.colecao} />
+        </section>
+      )}
+    </>
   );
 }

@@ -53,3 +53,15 @@ Links de busca e sugestões pendentes não contam como mapeados. A cobertura apa
 A lista venda por venda aparece na Liga só para quem entra com uma conta, e a página de histórico de preços (`?view=cards/pricehistory`) é proibida a coletores pelo robots.txt. O PokeDecks não pede nem guarda senha da Liga e não lê essas páginas: entrar com a conta de alguém para copiar em lote o que a Liga mostra só a quem tem login seria contornar o controle de acesso dela, e guardar senhas de outro site é um risco para quem as fornece. A página da carta mostra o resumo público de 3 meses e o link "Ver vendas na Liga", que abre a carta na Liga para quem quiser ver a lista com a própria conta.
 
 Se a Liga autorizar o PokeDecks, o caminho é ela liberar o coletor: uma regra no robots.txt para o agente do PokeDecks (`LIGA_USER_AGENT`) ou uma credencial de integração (`LIGA_AUTH_HEADER` e `LIGA_AUTH_VALUE`). O cliente já respeita a regra por agente e envia a credencial. Com a liberação, falta só o leitor dessas páginas, que precisa de uma página real salva para teste.
+
+## Velocidade da leitura ao abrir a carta (05/12/2026)
+
+O limite é o robots.txt: 6 minutos entre páginas, e ele é respeitado. O que dá para melhorar é quantas páginas cada carta custa e quando ela é lida:
+
+- **Uma página por carta.** Sem vínculo, o link é montado pelo código da coleção e o número e conferido na leitura; a busca na coleção só entra se o link montado não for desta carta. Antes eram duas ou três (coleção inteira, busca e carta): até 18 minutos.
+- **Leitura vale 24 horas** (antes 6): quem abre a carta de novo no mesmo dia vê os preços por estado na hora.
+- **Leitura antecipada das coleções novas:** uma vez por dia, as 60 cartas mais valiosas das coleções em português dos últimos 18 meses entram na fila (`liga_novas_*` em `coleta.toml`). Quando alguém abre, já está lido.
+
+## Lacrados
+
+A busca da Liga (`?view=cards/search&card=NOME`) lista também produtos (`?view=prod/view&pcode=...`) com menor, médio e maior preço. A fila busca pelo nome de cada coleção nova em português a cada 48 horas e grava os produtos cujo nome traz o nome da coleção: caixas de booster, Treinador Avançado, blisters, boosters, boxes e latas. Sem prefixo no nome, o produto é o nacional; "(ING)", "(JAP)" e outros são importados. Acessórios (dados, sleeves, broches) ficam de fora. Recorte real em `workers/tests/fixtures/liga/produtos.html`.

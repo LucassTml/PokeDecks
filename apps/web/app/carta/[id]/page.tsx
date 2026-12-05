@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { PaginaCarta } from '../../../components/carta/PaginaCarta';
 import { Osso } from '../../../components/ui';
 import type { PontoCurva } from '../../../lib/analise';
-import { carregarCarta } from '../../../lib/dados';
+import { carregarCarta, carregarSugestoes } from '../../../lib/dados';
 import { brl, idDaRota, hoje, IDIOMAS } from '../../../lib/formato';
 import { iaLigada } from '../../../lib/ia';
 import { db, ler } from '../../../lib/supabase';
@@ -24,6 +24,9 @@ export default async function Pagina({ params }: Props) {
   if (!dados) notFound();
   const { carta } = dados;
   const nova = carta.release_date && Date.now() - Date.parse(carta.release_date) < 100 * 86400000;
-  const curva = nova && carta.rarity ? await ler<PontoCurva[]>(db.from('launch_curves').select('day_offset,median_ratio,p25,p75,sample,sets').eq('language', carta.language).eq('rarity', carta.rarity).order('day_offset')) : [];
-  return <Suspense fallback={<div className="page"><Osso className="h-[60vh]" /></div>}><PaginaCarta inicial={dados} curva={curva} hoje={hoje()} ia={iaLigada()} /></Suspense>;
+  const [curva, sugestoes] = await Promise.all([
+    nova && carta.rarity ? ler<PontoCurva[]>(db.from('launch_curves').select('day_offset,median_ratio,p25,p75,sample,sets').eq('language', carta.language).eq('rarity', carta.rarity).order('day_offset')) : [],
+    carregarSugestoes(carta),
+  ]);
+  return <Suspense fallback={<div className="page"><Osso className="h-[60vh]" /></div>}><PaginaCarta inicial={dados} curva={curva} hoje={hoje()} ia={iaLigada()} sugestoes={sugestoes} /></Suspense>;
 }

@@ -151,3 +151,36 @@ def test_busca_na_colecao_escolhe_a_impressao_de_mesmo_numero():
     # A Liga numera 94/101 nas coleções antigas; o catálogo pode trazer 094.
     assert buscar_na_colecao(Fonte(), "Master Ball", "094", "PLB").endswith("ed=PLB&num=94")
     assert buscar_na_colecao(Fonte(), "Master Ball", "95", "PLB") is None
+
+
+def test_produtos_da_busca_com_regiao_tipo_e_precos():
+    from workers.adapters.liga import ler_produtos
+    produtos = {p.codigo: p for p in ler_produtos((PASTA / "produtos.html").read_bytes())}
+    assert len(produtos) == 5                       # a carta da mesma grade fica de fora
+    lata = produtos["135153"]
+    assert (lata.regiao, lata.tipo, lata.nome) == ("en", "lata", "Lata Mega Charizard X ex")
+    assert (lata.menor, lata.medio, lata.maior) == (Decimal("319.90"), Decimal("383.80"), Decimal("980.00"))
+    assert lata.url.startswith(BASE) and "pcode=135153" in lata.url
+    assert lata.imagem.startswith("https://repositorio.sbrauble.com/")
+    assert (produtos["135488"].regiao, produtos["135488"].tipo) == ("br", "box")      # sem prefixo: produto nacional
+    assert produtos["137758"].regiao == "zh"
+
+
+@pytest.mark.parametrize("nome, tipo", [
+    ("Booster Box - Megaevolução 2 - Fogo Fantasmagórico", "caixa"),
+    ("Box Treinador Avançado - Escarlate e Violeta 10.5 - Raio Preto", "etb"),
+    ("Blister Quádruplo - Reinado Delta", "blister"),
+    ("Booster - Reinado Delta", "booster"),
+    ("Lata Mega Charizard X ex", "lata"),
+    ("Box Coleção - Mega Charizard X", "box"),
+    ("Baralho Inicial Sol e Lua 9", "outro"),
+    ("Broche de Colecionador - Charizard", None),
+    ("Caixa Vazia - Caixa Ultra Premium", None),
+    ("Conjunto com sete dados Marcadores D6 - Reinado Delta - Amarelo e Verde", None),
+    ("Combo de Pacotes - Megaevolução 6 - Reinado Delta", "booster"),
+    ("Caixa de Booster - Megaevolução 6 - Reinado Delta", "caixa"),
+    ("Coleção Treinador Avançado - Megaevolução 6 - Reinado Delta", "etb"),
+])
+def test_tipo_do_produto(nome, tipo):
+    from workers.adapters.liga import tipo_do_produto
+    assert tipo_do_produto(nome) == tipo

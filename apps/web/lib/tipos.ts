@@ -39,6 +39,8 @@ export interface PrecoAtual {
   max_brl: number | null; rate: number; rate_day: string | null;
 }
 export interface PontoPreco { variant_id: string; source: string; kind: string; day: string; brl: number; min_brl: number | null; max_brl: number | null }
+/** Menor, médio e maior anúncio da Liga num estado (NM, SP, MP, HP, D), por dia. */
+export interface PontoEstado { variant_id: string; condition: string; day: string; brl: number; min_brl: number | null; max_brl: number | null; offers: number | null }
 export interface PontoVenda { variant_id: string; source: string; day: string; quantity: number; brl: number }
 export interface Venda { id: string; variant_id: string; source: string; sold_at: string; brl: number; quantity: number; condition: string | null }
 export interface SeloDia { variant_id: string; day: string; score: number; level: Nivel; source: string }
@@ -48,6 +50,12 @@ export interface Oportunidade {
   discount: number; reason: string; updated_at: string; id: string; name: string; number: string; language: Idioma; image: string | null;
   set_name: string; rarity: string | null; variant_id: string; finish: string; level: Nivel; score: number; sparkline: number[];
   price_brl: number; captured_at: string;
+}
+/** Produto lacrado com o preço mais recente: da Liga (brasileiro ou importado) ou do TCGplayer (EUA). */
+export interface Lacrado {
+  id: string; name: string; kind: 'booster' | 'caixa' | 'etb' | 'blister' | 'box' | 'lata' | 'outro'; packs: number | null; url: string | null;
+  image: string | null; region: string; set_id: string; set_name: string; language: Idioma; release_date: string | null; logo: string | null;
+  source: string; captured_at: string; brl: number; min_brl: number | null; max_brl: number | null; offers: number | null;
 }
 export interface PontoIndice { key: string; label: string; day: string; value: number; members: number }
 export interface Lancamento { key: string; set_id: string | null; language: Idioma; name: string; release_date: string; total: number | null; origin: string; source_url: string; notes: string | null }

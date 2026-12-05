@@ -9,6 +9,7 @@
   --up: #0b7a3e; --down: #c22e2e;
   --ok: #0b7a3e; --ok-soft: #e7f5ec; --warn: #8a5a00; --warn-soft: #fdf3dc; --bad: #b42323; --bad-soft: #fdeaea;
   --c-liga: #2f54c8; --c-tcgplayer: #d9730d; --c-cardmarket: #7a4fc4; --c-yuyutei: #008fa3; --c-neutral: #7d838c;
+  --c-nm: #0b7a3e; --c-sp: #2f54c8; --c-mp: #b26a00; --c-hp: #c22e2e; --c-d: #6b7079;
 }
 [data-theme='dark'] {
   color-scheme: dark;
@@ -18,6 +19,7 @@
   --up: #4cc38a; --down: #ff8080;
   --ok: #4cc38a; --ok-soft: #12291d; --warn: #f0b849; --warn-soft: #2d2410; --bad: #ff8a8a; --bad-soft: #341719;
   --c-liga: #5f84f0; --c-tcgplayer: #d97a1f; --c-cardmarket: #a06fe0; --c-yuyutei: #1c9aa4; --c-neutral: #8d939c;
+  --c-nm: #4cc38a; --c-sp: #7f9cf5; --c-mp: #f0b849; --c-hp: #ff8080; --c-d: #a3a9b2;
 }
 
 @theme inline {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { vinculoMypValido } from '../components/carta/MypPreco';
-import { montarSeries, seriesPadrao } from '../components/carta/GraficoPreco';
+import { montarSeries, resumoEstados, seriesPadrao, seriesPorEstado } from '../components/carta/GraficoPreco';
 import { linhasPorIdioma } from '../components/carta/Tabelas';
 import { variacaoEm } from '../components/mercado/Indices';
 import { destinoSeguro } from '../components/conta/Conta';
@@ -97,4 +97,14 @@ test('scanner lê o número impresso e recusa o que não é', () => {
 test('depois do login só volta para caminhos internos', () => {
   expect(destinoSeguro('/carta/x?v=holo')).toBe('/carta/x?v=holo');
   for (const ruim of ['//mal.example', '/\\mal.example', 'https://mal.example', 'javascript:alert(1)', null]) expect(destinoSeguro(ruim)).toBe('/carteira');
+});
+
+test('preço por estado: uma linha por estado, menor anúncio, e diferença para o NM', () => {
+  const e = (condition: string, day: string, brl: number, min_brl: number | null) => ({ variant_id: 'v', condition, day, brl, min_brl, max_brl: null, offers: 2 });
+  const series = seriesPorEstado([e('SP', '2026-12-01', 90, 80), e('NM', '2026-12-01', 120, 100), e('NM', '2026-12-02', 125, 110)]);
+  expect(series.map(s => s.id)).toEqual(['estado:NM', 'estado:SP']);
+  expect(series[0].pontos.map(p => p.valor)).toEqual([100, 110]);
+  const preco = (condition: string, brl: number, min_brl: number) => ({ source: 'liga', kind: 'pedido', condition, brl, min_brl, offers: 3 }) as unknown as PrecoAtual;
+  const resumo = resumoEstados([preco('SP', 90, 75), preco('NM', 120, 100), preco('NM·EN', 50, 40)]);
+  expect(resumo.map(r => [r.estado, r.menor, r.diferenca])).toEqual([['NM', 100, null], ['SP', 75, -0.25]]);
 });

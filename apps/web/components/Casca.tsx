@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BarChart3, CalendarDays, GitCompareArrows, Heart, House, LayoutGrid, Menu, Moon, ScanLine, Settings2, ShoppingCart, Sun, UserRound, Wallet, X } from 'lucide-react';
+import { BarChart3, CalendarDays, GitCompareArrows, Heart, House, LayoutGrid, Menu, Moon, Package, ScanLine, Settings2, ShoppingCart, Sun, UserRound, Wallet, X } from 'lucide-react';
 import { Busca } from './Busca';
 import { ProvedorSessao, useSessao } from './Sessao';
 
@@ -11,7 +11,7 @@ const PRINCIPAL = [
   { href: '/mercado', nome: 'Mercado', icone: BarChart3 }, { href: '/carteira', nome: 'Carteira', icone: Wallet },
 ];
 const EXTRA = [
-  { href: '/comprar', nome: 'Comprar', icone: ShoppingCart }, { href: '/desejos', nome: 'Desejos', icone: Heart }, { href: '/calendario', nome: 'Calendário', icone: CalendarDays },
+  { href: '/lacrados', nome: 'Lacrados', icone: Package }, { href: '/comprar', nome: 'Comprar', icone: ShoppingCart }, { href: '/desejos', nome: 'Desejos', icone: Heart }, { href: '/calendario', nome: 'Calendário', icone: CalendarDays },
   { href: '/comparar', nome: 'Comparar', icone: GitCompareArrows }, { href: '/scanner', nome: 'Escanear carta', icone: ScanLine },
 ];
 const ativa = (rota: string, href: string) => href === '/' ? rota === '/' : rota.startsWith(href)
@@ -80,7 +80,7 @@ function Moldura({ children }: { children: ReactNode }) {
         </div>
       </footer>
       <nav aria-label="Atalhos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {[...PRINCIPAL, EXTRA[0]].map(({ href, nome, icone: Icone }) => (
+        {[...PRINCIPAL, EXTRA[1]].map(({ href, nome, icone: Icone }) => (
           <Link key={href} href={href} aria-current={ativa(rota, href) ? 'page' : undefined} className={marca(href, 'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium')}><Icone size={20} aria-hidden />{nome}</Link>
         ))}
       </nav>

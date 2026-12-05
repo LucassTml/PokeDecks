@@ -442,6 +442,62 @@ def ligar_edicoes(edicoes: list[Edicao], colecoes: list[dict], dias: int) -> dic
     return {chave: codigo for chave, codigo in ligadas.items() if usos[chave[:2], codigo] == 1}
 
 
+class ProdutoLiga(Modelo):
+    """Um produto lacrado na busca da Liga: nome, região, tipo e menor, médio e maior preço dos anúncios."""
+    codigo: str                      # pcode da Liga
+    nome: str
+    regiao: str                      # br, en, ja, zh...; sem prefixo no nome, a Liga lista o produto nacional
+    tipo: str                        # booster, caixa, etb, blister, box, lata ou outro
+    url: str
+    imagem: str | None
+    menor: Decimal | None
+    medio: Decimal | None
+    maior: Decimal | None
+
+
+REGIOES = {"PT-BR": "br", "ING": "en", "JAP": "ja", "CHN": "zh", "HK-TW": "zh", "COR": "ko", "KOR": "ko", "TAI": "zh"}
+# Acessórios e caixas vazias aparecem na mesma busca, mas não são produto lacrado de cartas.
+ACESSORIOS = re.compile(r"\b(broches?|alcove|deck ?box|sleeves?|shields?|protetor(es)?|playmat|tapete|pasta|fichario|caixa vazia|dados?|"
+                        r"moedas?|marcador(es)?|pins?|porta ?cartas?)\b")
+
+
+def tipo_do_produto(nome: str) -> str | None:
+    """Tipo pelo nome que a Liga dá ao produto. None para acessórios."""
+    n = unicodedata.normalize("NFKD", nome.casefold()).encode("ascii", "ignore").decode()
+    if ACESSORIOS.search(n):
+        return None
+    regras = (("caixa", r"booster ?box|caixa de booster|display"), ("etb", r"treinador avancado|elite trainer"),
+              ("blister", r"blister"), ("lata", r"\blata\b|\btin\b"), ("booster", r"\bbooster\b|envelope|pacote"),
+              ("box", r"\bbox\b|colecao|kit|caixa"))
+    return next((tipo for tipo, padrao in regras if re.search(padrao, n)), "outro")
+
+
+def ler_produtos(html: bytes) -> list[ProdutoLiga]:
+    """Produtos da grade da busca (`div.mtg-single` com `mtg-name-prod`). Cartas da mesma grade ficam de fora."""
+    produtos: dict[str, ProdutoLiga] = {}
+    for bloco in BeautifulSoup(html, "html.parser").select("div.mtg-single"):
+        link = bloco.select_one(".mtg-name-prod a[href]")
+        if not link:
+            continue
+        url = urljoin(BASE, str(link["href"]))
+        codigo = next(iter(parse_qs(urlsplit(url).query).get("pcode", [])), "")
+        if not url_segura(url) or not codigo.isdigit():
+            continue
+        rotulo = unescape(link.get_text(" ", strip=True))
+        prefixo = re.match(r"\(([A-Z-]+)\)\s*", rotulo)
+        regiao = REGIOES.get(prefixo[1], prefixo[1].lower()) if prefixo else "br"
+        nome = rotulo[prefixo.end():] if prefixo else rotulo
+        tipo = tipo_do_produto(nome)
+        if not tipo:
+            continue
+        imagem = bloco.select_one("img[data-src]")
+        precos = [_reais(no.get_text()) if (no := bloco.select_one(f".price-{campo}")) else None for campo in ("min", "avg", "max")]
+        produtos[codigo] = ProdutoLiga(codigo=codigo, nome=nome, regiao=regiao, tipo=tipo, url=url,
+                                       imagem=("https:" + str(imagem["data-src"])) if imagem and str(imagem["data-src"]).startswith("//") else None,
+                                       menor=precos[0], medio=precos[1], maior=precos[2])
+    return list(produtos.values())
+
+
 class Liga:
     fonte = "liga"
 
@@ -456,6 +512,10 @@ class Liga:
 
     def buscar_edicoes(self) -> list[Edicao]:
         return ler_edicoes(self.cliente.get(URL_EDICOES).corpo)
+
+    def buscar_produtos(self, termo: str) -> tuple[list[ProdutoLiga], datetime]:
+        resposta = self.cliente.get(url_busca(termo))
+        return ler_produtos(resposta.corpo), resposta.quando
 
     def buscar_colecao(self, codigo: str) -> tuple[list[ItemColecao], datetime]:
         resposta = self.cliente.get(url_colecao(codigo))

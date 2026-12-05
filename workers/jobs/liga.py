@@ -9,12 +9,13 @@ from urllib.parse import parse_qsl, urlsplit
 
 from psycopg.types.json import Json
 
-from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, _numero, confere, corresponder,
+from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, ProdutoLiga, _numero, confere,
+                             corresponder, normalizar,
                              ler_colecao, ler_pagina, ligar_colecao, ligar_edicoes, url_carta, url_colecao, url_item, url_segura)
 from ..banco import Cambio, Execucao, RitmoBanco, execucao, gravar_precos, reais
 from ..config import carregar
 from ..modelos import Venda
-from ..rede import Arquivo, Cliente, FonteBloqueada, FonteIndisponivel
+from ..rede import Arquivo, Cliente, FonteBloqueada, FonteIndisponivel, NaoEncontrado
 
 CARTA = """
     select v.id as variant_id, v.finish, c.id as card_id, c.name, c.name_en, c.number, c.language, s.tcg_id as set_code, s.official,
@@ -81,18 +82,18 @@ def processar(conexao, fonte: Liga, variante: str) -> tuple[str, dict]:
     carta = linhas[0]
     nomes = [carta["name_en"], carta["name"]]
     confirmado = next((r["url"] for r in linhas if r["status"] in ("approved", "automatic") and r["url"]), None)
-    if not confirmado and carta["liga_code"] and carta["liga_checked"] is None:
-        # Coleção nunca lida: uma página dela vincula e precifica todas as cartas de uma vez, em vez de uma só.
-        with execucao(conexao, "liga_colecao") as run:
-            coletar_colecao(conexao, fonte, {"id": carta["set_id"], "liga_code": carta["liga_code"]}, run)
-        metricas_da_colecao(conexao, carta["set_id"])
-        linhas = conexao.execute(CARTA, (variante,)).fetchall()
-        confirmado = next((r["url"] for r in linhas if r["status"] in ("approved", "automatic") and r["url"]), None)
+    # Cada página da Liga custa 6 minutos de espera (robots.txt): quem abriu a carta espera por uma só sempre que der.
+    # Sem vínculo, o link é montado pelo código da coleção e o número e conferido na leitura; a busca na coleção
+    # (uma página a mais) só entra se o link montado não for desta carta.
     if confirmado:
         url = confirmado
         if not url_segura(url):
             raise ValueError("O link aprovado não é da Liga Pokémon.")
     elif carta["liga_code"]:
+        url = url_carta(nomes[0] or nomes[1], carta["number"], carta["official"], carta["liga_code"])
+        paginas = _ler_carta(fonte, url, linhas)
+        if paginas and confere(paginas[carta["variant_id"]], nomes, carta["liga_code"], carta["number"]):
+            return gravar_carta(conexao, linhas, url, paginas)
         url = buscar_na_colecao(fonte, nomes[0] or nomes[1], carta["number"], carta["liga_code"])
         if not url:
             for r in linhas:
@@ -120,6 +121,19 @@ def processar(conexao, fonte: Liga, variante: str) -> tuple[str, dict]:
                             (r["variant_id"],))
             vincular(conexao, r["variant_id"], "pending", 0.3, url, "A página aberta não tem o mesmo nome, coleção e número.")
         return "pending_match", {}
+    return gravar_carta(conexao, linhas, url, paginas)
+
+
+def _ler_carta(fonte: Liga, url: str, linhas: list[dict]) -> dict[str, PaginaLiga] | None:
+    """Página montada pelo código e número: se não existir ou não for uma página de carta, devolve None."""
+    try:
+        resposta = fonte.cliente.get(url)
+        return ler_variantes(resposta.corpo, resposta.quando, linhas)
+    except (NaoEncontrado, LayoutDesconhecido):
+        return None
+
+
+def gravar_carta(conexao, linhas: list[dict], url: str, paginas: dict[str, PaginaLiga]) -> tuple[str, dict]:
     precos = []
     for r in linhas:
         vincular(conexao, r["variant_id"], "automatic", 1, url, "Página conferida: nome, coleção e número iguais.")
@@ -156,6 +170,8 @@ def liga(conexao, run: Execucao, *, prioritarias: bool = False, limite: int | No
                or exists (select 1 from card_views x where x.card_id = v.card_id and x.day > current_date - 7 and x.views >= 5))
         order by m.checked_at nulls first, m.variant_id limit %(limite)s on conflict do nothing""",
         {"horas": horas, "prio": prioritarias, "limite": limite or cfg["rodizio"]["liga_por_execucao"]}).rowcount
+    if prioritarias:
+        run.contagens["colecoes_novas"] = enfileirar_novas(conexao, cfg["rodizio"])
     if not reservar_fila(conexao):
         run.contagens["worker_dedicado"] = 1
         return
@@ -172,6 +188,21 @@ def liga(conexao, run: Execucao, *, prioritarias: bool = False, limite: int | No
                 raise FonteBloqueada(fonte.cliente.bloqueio or "A Liga bloqueou a coleta.")
     finally:
         conexao.execute("select pg_advisory_unlock(hashtext('fila_liga'))")
+
+
+def enfileirar_novas(conexao, cfg: dict) -> int:
+    """Lê antes as cartas mais valiosas das coleções novas em português: são as mais abertas no site, e a página
+    já abre com os preços por estado, sem esperar a fila."""
+    return conexao.execute("""
+        insert into collection_requests (variant_id, requester, priority)
+        select m.variant_id, 'colecoes_novas', 1 from variant_market vm
+        join card_variants v on v.id = vm.variant_id and v.is_primary join cards c on c.id = v.card_id
+        join sets s on s.id = c.set_id
+        join source_mappings m on m.variant_id = v.id and m.source = 'liga' and m.status in ('approved', 'automatic')
+        where s.language = 'pt' and s.release_date > current_date - make_interval(months => %(meses)s)
+          and vm.price_brl >= %(minimo)s and (m.checked_at is null or m.checked_at < now() - interval '24 hours')
+        order by vm.price_brl desc limit %(limite)s on conflict do nothing""",
+        {"meses": cfg["liga_novas_meses"], "minimo": cfg["liga_novas_preco_minimo"], "limite": cfg["liga_novas_por_dia"]}).rowcount
 
 
 def proxima_colecao(conexao) -> dict | None:
@@ -230,14 +261,68 @@ def gravar_colecao(conexao, colecao: str, codigo: str, itens: list, quando, run:
     run.somar("pendentes", sum(1 for c in cartas if ligadas.get(c["id"], (None, 0))[1] != 1))
 
 
+def proxima_busca_lacrados(conexao) -> dict | None:
+    """Coleção nova em português cujos lacrados (na Liga) venceram. Uma busca por coleção, pelo nome dela."""
+    cfg = carregar("coleta")["rodizio"]
+    return conexao.execute("""
+        select id, name from sets where language = 'pt' and release_date > current_date - make_interval(months => %s)
+          and release_date <= current_date and (liga_sealed_checked is null or liga_sealed_checked < now() - make_interval(hours => %s))
+        order by liga_sealed_checked nulls first, release_date desc limit 1""",
+        (cfg["liga_novas_meses"], cfg["liga_lacrados_horas"])).fetchone()
+
+
+def coletar_lacrados(conexao, fonte: Liga, colecao: dict, run: Execucao) -> None:
+    conexao.execute("update sets set liga_sealed_checked = now() where id = %s", (colecao["id"],))
+    produtos, quando = fonte.buscar_produtos(colecao["name"])
+    gravar_lacrados(conexao, colecao, produtos, quando, run)
+
+
+def gravar_lacrados(conexao, colecao: dict, produtos: list[ProdutoLiga], quando, run: Execucao) -> None:
+    """Grava os produtos cuja nome traz o nome da coleção. Se o nome traz uma coleção nova mais específica
+    ("Megaevolução 2 - Fogo Fantasmagórico" na busca por "Megaevolução"), o produto vai para ela."""
+    cfg = carregar("coleta")["rodizio"]
+    novas = conexao.execute("""select id, name from sets where language = 'pt'
+                               and release_date > current_date - make_interval(months => %s)""", (cfg["liga_novas_meses"],)).fetchall()
+    nomes = sorted(((normalizar(c["name"]), c["id"]) for c in [*novas, colecao]), key=lambda x: -len(x[0]))
+    linhas, precos = [], []
+    for p in produtos:
+        dono = next((id_ for nome, id_ in nomes if nome and nome in normalizar(p.nome)), None)
+        if not dono or p.medio is None:
+            continue
+        linhas.append((f"liga:{p.codigo}", dono, p.nome, p.tipo, p.url, p.imagem, p.regiao))
+        precos.append((f"liga:{p.codigo}", quando, p.medio, p.menor, p.maior))
+    with conexao.transaction(), conexao.cursor() as cur:
+        cur.executemany("""
+            insert into sealed_products (id, set_id, name, kind, url, image, region) values (%s, %s, %s, %s, %s, %s, %s)
+            on conflict (id) do update set set_id = excluded.set_id, name = excluded.name, kind = excluded.kind,
+              url = excluded.url, image = coalesce(excluded.image, sealed_products.image), region = excluded.region""", linhas)
+        cur.executemany("""
+            insert into sealed_prices (product_id, source, captured_at, currency, price, brl, min_brl, max_brl)
+            values (%s, 'liga', %s, 'BRL', %s, %s, %s, %s) on conflict do nothing""",
+            [(id_, q, medio, medio, menor, maior) for id_, q, medio, menor, maior in precos])
+    run.somar("lacrados", len(linhas))
+    run.somar("ignorados", len(produtos) - len(linhas))
+
+
 def rodizio(conexao, fonte: Liga, *, carta_antes: bool = False) -> str | None:
-    """Próximo trabalho da Liga: pedido de quem abriu a carta, depois uma coleção, depois o rodízio por carta.
+    """Próximo trabalho da Liga: pedido de quem abriu a carta, depois os lacrados vencidos das coleções novas (uma busca
+    por coleção a cada dois dias), depois uma coleção, depois o rodízio por carta.
     Com `carta_antes`, a carta prioritária da fila (carteira, desejos, mais vistas) passa na frente da coleção: as
     240 páginas por dia que o robots.txt permite não podem ir todas para coleções."""
     if conexao.execute("select 1 from collection_requests where status = 'queued' and source = 'liga' and priority = 0 limit 1").fetchone():
         return atender_pedido(conexao, fonte)
     if carta_antes and conexao.execute("select 1 from collection_requests where status = 'queued' and source = 'liga' limit 1").fetchone():
         return atender_pedido(conexao, fonte)
+    lacrados = proxima_busca_lacrados(conexao)
+    if lacrados:
+        try:
+            with execucao(conexao, "liga_lacrados") as run:
+                coletar_lacrados(conexao, fonte, lacrados, run)
+        except FonteBloqueada:
+            return "blocked"
+        except (FonteIndisponivel, ValueError):
+            return "failed"
+        return "sealed"
     colecao = proxima_colecao(conexao)
     if not colecao:
         return atender_pedido(conexao, fonte)

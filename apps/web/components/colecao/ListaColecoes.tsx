@@ -5,7 +5,7 @@ import { brl, data, IDIOMAS, num, semAcento, urlColecao } from '../../lib/format
 import type { Colecao } from '../../lib/tipos';
 import { Vazio } from '../ui';
 
-function Logo({ c }: { c: Colecao }) {
+export function Logo({ c }: { c: Pick<Colecao, 'logo' | 'name'> }) {
   const [falhou, setFalhou] = useState(false);
   // eslint-disable-next-line @next/next/no-img-element
   if (c.logo && !falhou) return <img src={`${c.logo}.webp`} alt="" loading="lazy" onError={() => setFalhou(true)} className="max-h-14 max-w-full object-contain" />;

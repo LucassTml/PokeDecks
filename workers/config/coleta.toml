@@ -46,6 +46,10 @@ liga_horas = 24
 liga_colecao_horas = 24
 liga_pausa_bloqueio_minutos = 60
 liga_prioritarias_horas = 6
+liga_novas_meses = 18     # coleções em português lançadas nestes meses: as cartas mais valiosas são lidas antes de alguém abrir
+liga_novas_preco_minimo = 15.0
+liga_novas_por_dia = 60   # de cerca de 120 páginas de carta por dia que sobram depois das coleções
+liga_lacrados_horas = 48  # busca dos lacrados de cada coleção nova na Liga
 japao_por_execucao = 40
 
 [mapeamento]
