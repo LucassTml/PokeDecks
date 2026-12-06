@@ -72,9 +72,13 @@ Para o que você mesmo abre na Liga, sem esperar a fila: em `/capturar` (menu, c
 
 | Página aberta | O que grava |
 |---|---|
-| Carta (`?view=cards/card&...&ed=...&num=...`) | anúncios por estado, preço geral e resumo de vendas; confere nome, coleção e número antes |
+| Carta (`?view=cards/card&...&ed=...&num=...`) | cada anúncio de loja (loja, cidade, nota, loja física, estado, idioma, acabamento, graduada, preço), o resumo por estado, o preço geral e as vendas de 3 meses; confere nome, coleção e número antes |
 | Coleção (`?view=cards/search&card=ed=CÓDIGO`) | menor, médio e maior preço de todas as cartas |
 | Busca ou categoria | os lacrados listados |
 | Produto (`?view=prod/view`) | o produto, quando a página publica o preço em JSON-LD |
 
 Nenhuma requisição à Liga sai do PokeDecks nesse caminho: é a navegação de uma pessoa. A página não é guardada; só os preços lidos. Só administradores podem mandar páginas (`/api/captura` confere `is_admin`). Teste de ponta a ponta em `e2e/captura.spec.ts`, com a Liga simulada.
+
+### Anúncios um a um
+
+A página da carta traz cada anúncio (`cards_stock`) e as lojas (`cards_stores`). A fila e a captura guardam os da última leitura em `liga_listings` (só a impressão aberta, sem leilão) e a página da carta mostra a tabela "Anúncios na Liga". Telefones e coordenadas das lojas não são guardados. Alguns anúncios vêm com o preço embaralhado por CSS: o PokeDecks só conta quantos são (`liga_listing_reads.hidden`) e não tenta decifrar. Cada captura fica também em `~/.cache/pokedecks/raw/liga_captura/`, só neste computador, para reprocessar quando o leitor aprender campos novos.

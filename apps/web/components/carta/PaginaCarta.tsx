@@ -19,6 +19,7 @@ import { GraficoPreco } from './GraficoPreco';
 import { MypPreco, SemMyp, vinculoMypValido } from './MypPreco';
 import { useSessao } from '../Sessao';
 import { Comparacao, ResumoVendas, TabelaFontes } from './Tabelas';
+import { AnunciosLiga } from './AnunciosLiga';
 
 export function PaginaCarta({ inicial, curva, hoje, ia, sugestoes }: { inicial: DadosCarta; curva: PontoCurva[]; hoje: string; ia: boolean; sugestoes?: Sugestoes }) {
   const [dados, setDados] = useState(inicial);
@@ -111,6 +112,7 @@ export function PaginaCarta({ inicial, curva, hoje, ia, sugestoes }: { inicial: 
         <GraficoPreco key={id} historico={meu.historico} volume={meu.volume} estados={meu.estados} precos={meu.precos} internacionalEmIngles={carta.language === 'pt'} />
         {ia && id && <Explicacao key={`ia${id}`} variante={id} />}
         <TabelaFontes precos={meu.precos} ingles={carta.language === 'pt'} />
+        <AnunciosLiga anuncios={dados.anuncios} leituras={dados.leituraAnuncios} idioma={carta.language} url={vinculoLiga ?? null} />
         <Comparacao carta={carta} precos={meu.precos} equivalentes={dados.equivalentes} />
         <section aria-labelledby="t-vendas" className="panel flex flex-col gap-4 p-4 sm:p-5">
           <Titulo id="t-vendas" ajuda="Vendas concluídas, separadas dos anúncios. Cada fonte publica um resumo: a Liga, a média de 3 meses; o Cardmarket, as médias de 1, 7 e 30 dias; o TCGplayer, o preço de mercado calculado pelas últimas vendas.">Últimas vendas</Titulo>

@@ -63,6 +63,22 @@ class Oferta(Modelo):
     maior_vendedor: float | None
 
 
+class Anuncio(Modelo):
+    """Um anúncio de loja na página da carta, com o preço que a página mostra abertamente."""
+    loja_id: str
+    loja: str | None
+    cidade: str | None
+    uf: str | None
+    avaliacao: Decimal | None        # nota da loja na Liga, de 0 a 5
+    fisica: bool                     # tem loja física
+    condicao: str                    # M, NM, SP, MP, HP, D
+    idioma: str                      # sigla da Liga: PT, EN, JP...
+    acabamento: str                  # Normal, Foil, Reverse Foil, Promo...
+    graduada: bool
+    preco: Decimal
+    foto: bool                       # anúncio com foto da carta
+
+
 class PaginaLiga(Modelo):
     quando: datetime
     nome: str
@@ -71,6 +87,8 @@ class PaginaLiga(Modelo):
     ofertas: list[Oferta]
     geral: Oferta | None = None      # valores publicados pela Liga, que somam estados e acabamentos
     vendidas: Oferta | None = None   # resumo publicado das vendas dos últimos 3 meses; `ofertas` é o piso de unidades
+    anuncios: list[Anuncio] = []     # todos os anúncios da impressão, um a um
+    ocultos: int = 0                 # anúncios cujo preço a Liga não mostra no texto da página (não são decifrados)
 
     def leituras(self, variante: str, *, principal: bool = True) -> list[LeituraPreco]:
         """O valor geral vai só para a variante principal; os anúncios por estado são de cada acabamento."""
@@ -309,6 +327,45 @@ def _ofertas(texto: str, edicao: dict, idioma: str, acabamento: str, unica: bool
     return [_resumir(condicao, anuncios) for condicao, anuncios in sorted(grupos.items())]
 
 
+def _lista(texto: str, nome: str) -> list[dict]:
+    valor = variavel_js(texto, nome)
+    return [i for i in valor if isinstance(i, dict)] if isinstance(valor, list) else []
+
+
+def ler_anuncios(texto: str, edicao: dict) -> tuple[list[Anuncio], int]:
+    """Todos os anúncios de loja da impressão aberta, com loja, cidade, estado, idioma e acabamento. Os nomes de
+    estado, idioma e acabamento vêm das tabelas da própria página. Leilão fica de fora. Anúncio sem o preço no texto
+    da página (a Liga embaralha alguns por CSS) só é contado: o PokeDecks não decifra o que a Liga escondeu."""
+    cfg = carregar("liga")
+    campo = cfg["ofertas"]
+    lojas = variavel_js(texto, "cards_stores")
+    lojas = lojas if isinstance(lojas, dict) else {}
+    nomes = {nome: {str(i.get("id")): i for i in _lista(texto, nome)} for nome in ("dataQuality", "dataLanguage", "dataExtras")}
+    anuncios, ocultos = [], 0
+    for item in _lista(texto, campo["variavel"]):
+        if item.get(campo["tipo"]) != campo["tipo_loja"]:
+            continue
+        if str(item.get(campo["edicao"])) != str(edicao[cfg["edicoes"]["edicao"]]) or \
+                _numero(str(item.get(campo["numero"]))) != _numero(str(edicao[cfg["edicoes"]["numero"]])):
+            continue
+        preco = _decimal(item.get(campo["preco"]))
+        if not preco:
+            ocultos += 1
+            continue
+        loja_id = str(item.get(campo["vendedor"]) or "")
+        loja = lojas.get(loja_id) if isinstance(lojas.get(loja_id), dict) else {}
+        extra = str(item.get(campo["acabamento"]))
+        anuncios.append(Anuncio(
+            loja_id=loja_id, loja=unescape(str(loja.get("lj_name"))) if loja.get("lj_name") else None,
+            cidade=loja.get("lj_cidade") or None, uf=loja.get("lj_uf") or item.get("lj_uf") or None,
+            avaliacao=_decimal(loja.get("lj_ref")), fisica=bool(loja.get("lj_fisica")),
+            condicao=str(nomes["dataQuality"].get(str(item.get(campo["condicao"])), {}).get("acron") or "?"),
+            idioma=str(nomes["dataLanguage"].get(str(item.get(campo["idioma"])), {}).get("acron") or "?"),
+            acabamento="Normal" if extra in ("0", "None", "") else str(nomes["dataExtras"].get(extra, {}).get("label") or extra),
+            graduada=bool(item.get(campo["graduada"])), preco=preco, foto=bool(item.get("foto"))))
+    return sorted(anuncios, key=lambda a: a.preco), ocultos
+
+
 def ler_pagina(html: bytes, quando: datetime, *, idioma: str = "pt", acabamento: str = "holo", unica: bool = True) -> PaginaLiga:
     cfg, texto = carregar("liga"), html.decode("utf-8", errors="replace")
     sopa = BeautifulSoup(html, "html.parser")
@@ -328,9 +385,10 @@ def ler_pagina(html: bytes, quando: datetime, *, idioma: str = "pt", acabamento:
             publicado = publicado.get(cfg["edicoes"]["preco_geral"]) if isinstance(publicado, dict) else None
             geral = _publicado(*(publicado.get(k) for k in cfg["edicoes"]["preco_campos"])) if isinstance(publicado, dict) else None
             # Página lida por inteiro e sem anúncio do idioma/acabamento: lista vazia é um resultado válido.
+            anuncios, ocultos = ler_anuncios(texto, edicao)
             return PaginaLiga(quando=quando, nome=nome, codigo=str(edicao[cfg["edicoes"]["codigo"]]),
                               numero=str(edicao[cfg["edicoes"]["numero"]]), ofertas=ofertas, geral=geral,
-                              vendidas=_vendidas(edicao.get(cfg["vendas"]["campo"])))
+                              vendidas=_vendidas(edicao.get(cfg["vendas"]["campo"])), anuncios=anuncios, ocultos=ocultos)
     menor, medio, maior = _rotulados(sopa)
     quantidade = None
     if not any((menor, medio, maior)):

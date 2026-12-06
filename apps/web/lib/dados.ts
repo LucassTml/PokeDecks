@@ -1,6 +1,6 @@
 // Leituras usadas nas páginas. Funcionam no servidor (ISR) e no navegador (para atualizar depois de uma coleta).
 import type {
-  CartaLista, Colecao, Lacrado, Mercado, Oportunidade, PontoEstado, PontoIndice, PontoPreco, PontoVenda, PrecoAtual, SeloDia, Variante, Venda, Vinculo, Lancamento,
+  AnuncioLiga, CartaLista, Colecao, Lacrado, LeituraAnuncios, Mercado, Oportunidade, PontoEstado, PontoIndice, PontoPreco, PontoVenda, PrecoAtual, SeloDia, Variante, Venda, Vinculo, Lancamento,
 } from './tipos';
 import { db, ler } from './supabase';
 
@@ -12,6 +12,8 @@ export interface DadosCarta {
   carta: CartaLista; variantes: Variante[]; mercado: Mercado[]; precos: PrecoAtual[]; historico: PontoPreco[]; volume: PontoVenda[]; vendas: Venda[];
   /** Preço da Liga por estado de conservação, dia a dia. */
   estados: PontoEstado[];
+  /** Anúncios da Liga um a um e quando foram lidos. */
+  anuncios: AnuncioLiga[]; leituraAnuncios: LeituraAnuncios[];
   selos: SeloDia[]; vinculos: Vinculo[]; equivalentes: CartaLista[]; justo: { variant_id: string; sales_used: number; method: string } | null;
   /** Código da coleção na Liga: deixa a busca de lá restrita à coleção da carta. */
   ligaCode: string | null;
@@ -33,7 +35,7 @@ export async function carregarCarta(id: string): Promise<DadosCarta | null> {
   const variantes = await ler<Variante[]>(db.from('card_variants').select('id,card_id,finish,is_primary').eq('card_id', id).order('is_primary', { ascending: false }).order('finish'));
   const ids = variantes.map(v => v.id);
   const par = carta.language === 'ja' ? 'pt_card_id' : 'ja_card_id';
-  const [mercado, precos, historico, volume, vendas, selos, vinculos, pares, justos, colecao, estados] = await Promise.all([
+  const [mercado, precos, historico, volume, vendas, selos, vinculos, pares, justos, colecao, estados, anuncios, leituraAnuncios] = await Promise.all([
     ler<Mercado[]>(db.from('variant_market').select('*').in('variant_id', ids)),
     ler<PrecoAtual[]>(db.from('latest_prices').select('*').in('variant_id', ids)),
     tudo<PontoPreco>((de, ate) => db.from('daily_prices').select('variant_id,source,kind,day,brl,min_brl,max_brl').in('variant_id', ids).order('day').order('variant_id').order('source').range(de, ate)),
@@ -45,9 +47,11 @@ export async function carregarCarta(id: string): Promise<DadosCarta | null> {
     ler<{ variant_id: string; sales_used: number; method: string }[]>(db.from('fair_prices').select('variant_id,sales_used,method').in('variant_id', ids).order('day', { ascending: false }).limit(1)),
     ler<{ liga_code: string | null }[]>(db.from('sets').select('liga_code').eq('id', carta.set_id).limit(1)),
     tudo<PontoEstado>((de, ate) => db.from('daily_condition_prices').select('variant_id,condition,day,brl,min_brl,max_brl,offers').in('variant_id', ids).order('day').order('variant_id').order('condition').range(de, ate)),
+    ler<AnuncioLiga[]>(db.from('liga_listings').select('*').in('variant_id', ids).order('price').limit(500)),
+    ler<LeituraAnuncios[]>(db.from('liga_listing_reads').select('*').in('variant_id', ids)),
   ]);
   const equivalentes = pares.length ? await ler<CartaLista[]>(db.from('card_list').select(CAMPOS_LISTA).in('id', pares.map(p => p[par]))) : [];
-  return { carta, variantes, mercado, precos, historico, volume, vendas, selos, vinculos, equivalentes, justo: justos[0] ?? null, ligaCode: colecao[0]?.liga_code ?? null, estados };
+  return { carta, variantes, mercado, precos, historico, volume, vendas, selos, vinculos, equivalentes, justo: justos[0] ?? null, ligaCode: colecao[0]?.liga_code ?? null, estados, anuncios, leituraAnuncios };
 }
 
 /** Sugestões no fim da página da carta: mais cartas do mesmo Pokémon (no mesmo idioma) e mais da mesma coleção,

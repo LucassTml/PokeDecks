@@ -41,6 +41,12 @@ export interface PrecoAtual {
 export interface PontoPreco { variant_id: string; source: string; kind: string; day: string; brl: number; min_brl: number | null; max_brl: number | null }
 /** Menor, médio e maior anúncio da Liga num estado (NM, SP, MP, HP, D), por dia. */
 export interface PontoEstado { variant_id: string; condition: string; day: string; brl: number; min_brl: number | null; max_brl: number | null; offers: number | null }
+/** Um anúncio de loja na Liga, da última leitura da página da carta. */
+export interface AnuncioLiga {
+  variant_id: string; captured_at: string; store_id: string; store: string | null; city: string | null; uf: string | null; rating: number | null;
+  physical: boolean; condition: string; language: string; finish: string; graded: boolean; price: number; photo: boolean;
+}
+export interface LeituraAnuncios { variant_id: string; captured_at: string; listings: number; hidden: number; origin: 'fila' | 'captura' }
 export interface PontoVenda { variant_id: string; source: string; day: string; quantity: number; brl: number }
 export interface Venda { id: string; variant_id: string; source: string; sold_at: string; brl: number; quantity: number; condition: string | null }
 export interface SeloDia { variant_id: string; day: string; score: number; level: Nivel; source: string }

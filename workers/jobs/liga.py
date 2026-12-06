@@ -135,15 +135,33 @@ def _ler_carta(fonte: Liga, url: str, linhas: list[dict]) -> dict[str, PaginaLig
         return None
 
 
-def gravar_carta(conexao, linhas: list[dict], url: str, paginas: dict[str, PaginaLiga]) -> tuple[str, dict]:
+def gravar_carta(conexao, linhas: list[dict], url: str, paginas: dict[str, PaginaLiga], origem: str = "fila") -> tuple[str, dict]:
     precos = []
+    principal = next((r["variant_id"] for r in linhas if r["is_primary"]), linhas[0]["variant_id"])
+    anuncios = gravar_anuncios(conexao, principal, paginas[principal], origem)
     for r in linhas:
         vincular(conexao, r["variant_id"], "automatic", 1, url, "Página conferida: nome, coleção e número iguais.")
         conexao.execute("update source_mappings set checked_at = now(), url = coalesce(url, %s) where variant_id = %s and source = 'liga'",
                         (url, r["variant_id"]))
         precos += paginas[r["variant_id"]].leituras(r["variant_id"], principal=r["is_primary"])
     gravados = gravar_precos(conexao, precos, Cambio(conexao))
-    return ("done" if precos else "no_price"), {"precos": gravados}
+    return ("done" if precos else "no_price"), {"precos": gravados, "anuncios": anuncios, "ocultos": paginas[principal].ocultos}
+
+
+def gravar_anuncios(conexao, variante: str, pagina: PaginaLiga, origem: str) -> int:
+    """Troca os anúncios guardados da carta pelos desta leitura (a página traz todos os acabamentos da impressão)."""
+    with conexao.transaction(), conexao.cursor() as cur:
+        cur.execute("delete from liga_listings where variant_id = %s", (variante,))
+        cur.executemany("""
+            insert into liga_listings (variant_id, captured_at, store_id, store, city, uf, rating, physical, condition, language,
+                                       finish, graded, price, photo) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            [(variante, pagina.quando, a.loja_id, a.loja, a.cidade, a.uf, a.avaliacao, a.fisica, a.condicao, a.idioma, a.acabamento,
+              a.graduada, a.preco, a.foto) for a in pagina.anuncios])
+        cur.execute("""insert into liga_listing_reads (variant_id, captured_at, listings, hidden, origin) values (%s, %s, %s, %s, %s)
+                       on conflict (variant_id) do update set captured_at = excluded.captured_at, listings = excluded.listings,
+                         hidden = excluded.hidden, origin = excluded.origin""",
+                    (variante, pagina.quando, len(pagina.anuncios), pagina.ocultos, origem))
+    return len(pagina.anuncios)
 
 
 def abrir_fonte(conexao) -> Liga:
@@ -466,6 +484,8 @@ def liga_capturar(conexao, run: Execucao, *, arquivo: Path, url: str) -> None:
     if not url_segura(url):
         raise ValueError("A página não é da Liga Pokémon.")
     html, quando = arquivo.read_bytes(), datetime.now(timezone.utc)
+    # Cópia local da página (só neste computador), para reprocessar quando o leitor aprender a ler mais campos.
+    Arquivo().guardar("liga_captura", url, 200, html, quando)
     consulta = {k: v for k, v in parse_qsl(urlsplit(url).query)}
     vista, termo = consulta.get("view", ""), consulta.get("card", "")
     resultado: dict = {"tipo": "desconhecida"}
@@ -506,7 +526,7 @@ def capturar_carta(conexao, run: Execucao, html: bytes, quando, consulta: dict) 
     # O link guardado é o já conhecido; sem vínculo, o montado pelo código e número (a página acabou de conferir).
     url = next((r["url"] for r in linhas if r["status"] in ("approved", "automatic") and r["url"]), None) \
         or url_carta(carta["name_en"] or carta["name"], carta["number"], carta["official"], carta["liga_code"])
-    situacao, contagens = gravar_carta(conexao, linhas, url, paginas)
+    situacao, contagens = gravar_carta(conexao, linhas, url, paginas, origem="captura")
     run.contagens.update(contagens)
     from .metricas import metricas
     metricas(conexao, run, variantes=[r["variant_id"] for r in linhas])

@@ -94,7 +94,7 @@ function EnviarLiga({ pagina }: { pagina: Pagina }) {
   const precos = r.contagens?.precos ?? 0;
   return (
     <Estado icone="ok">
-      {r.tipo === 'carta' && <>Carta atualizada: {num(precos)} preços gravados, com os anúncios por estado. <Link className="link" href={urlCarta(r.carta!)} target="_blank">Ver no PokeDecks</Link></>}
+      {r.tipo === 'carta' && <>Carta atualizada: {num(r.contagens?.anuncios ?? 0)} anúncios um a um (loja, estado, idioma e preço), {num(precos)} preços por estado e o resumo de vendas{(r.contagens?.ocultos ?? 0) > 0 ? `; ${num(r.contagens!.ocultos)} anúncios estão com o preço escondido pela Liga` : ''}. <Link className="link" href={urlCarta(r.carta!)} target="_blank">Ver no PokeDecks</Link></>}
       {r.tipo === 'colecao' && <>Coleção atualizada: {num(precos)} cartas com preço. <Link className="link" href={urlColecao(r.colecao!)} target="_blank">Ver no PokeDecks</Link></>}
       {(r.tipo === 'busca' || r.tipo === 'produto') && <>{r.lacrados ? `${num(r.lacrados)} lacrados gravados.` : 'Nenhum lacrado de coleção conhecida nesta página.'} <Link className="link" href="/lacrados" target="_blank">Ver lacrados</Link></>}
       {r.tipo === 'desconhecida' && <>Esta página da Liga não tem preços que o PokeDecks saiba ler. Use numa carta, numa coleção ou numa busca.</>}

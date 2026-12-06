@@ -206,3 +206,13 @@ def test_pokemontcg_coleção_por_nome_e_numero():
     assert corresponder(colecoes, "MEP Black Star Promos", dia(2025, 9, 26)) is None     # mesmo dia, outro nome: não é
     assert corresponder(colecoes, None, dia(2025, 5, 30))["id"] == "sv10"
     assert (numero("065"), numero("B"), numero("TG05"), numero("199/165")) == ("65", "B", "TG5", "199")
+
+
+def test_anuncios_um_a_um_com_loja_e_preco_escondido_so_contado():
+    from workers.adapters.liga import ler_pagina
+    pagina = ler_pagina((PASTA / "carta-anuncios.html").read_bytes(), AGORA, idioma="pt", acabamento="holo")
+    assert len(pagina.anuncios) == 4 and pagina.ocultos == 1
+    primeiro = pagina.anuncios[0]
+    assert (primeiro.preco, primeiro.condicao, primeiro.idioma, primeiro.acabamento) == (Decimal("810.00"), "NM", "PT", "Foil")
+    assert (primeiro.loja, primeiro.uf) == ("Boss TCG", "RJ")
+    assert [a.preco for a in pagina.anuncios] == sorted(a.preco for a in pagina.anuncios)
