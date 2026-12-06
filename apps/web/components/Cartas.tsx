@@ -27,13 +27,14 @@ export function ListaCartas({ cartas, periodo = 'change_7' }: { cartas: CartaLis
 }
 
 /** Grade com a imagem como protagonista. `acao` recebe um botão extra por carta (ex.: adicionar à carteira). */
+/** Na grade a carta já aparece grande: o zoom ao passar o mouse fica só para as miniaturas (listas, início). */
 export function GradeCartas({ cartas, mostrarColecao = false, acao }: { cartas: CartaLista[]; mostrarColecao?: boolean; acao?: (c: CartaLista) => React.ReactNode }) {
   return (
     <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
       {cartas.map((c, i) => (
         <li key={c.id} className="min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_340px]">
           <Link href={urlCarta(c.id, c.variant_id)} prefetch={false} className="group block">
-            <CartaImagem base={c.image} nome={c.name} prioridade={i < 5} />
+            <CartaImagem base={c.image} nome={c.name} prioridade={i < 5} zoom={false} />
             <span className="mt-2 block truncate text-sm font-medium group-hover:underline">{c.name}</span>
             <span className="block truncate text-xs text-ink-3">{mostrarColecao ? `${c.set_name} · ` : ''}{numeroImpresso(c.number, c.official)} · {IDIOMAS[c.language]}</span>
             <span className="block truncate text-xs text-ink-3">{raridade(c.rarity)}</span>

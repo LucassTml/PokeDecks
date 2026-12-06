@@ -22,7 +22,7 @@ export default async function Pagina({ params }: { params: Promise<{ slug: strin
       {perfil.cards.length ? (
         <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">{perfil.cards.map(c => (
           <li key={[c.id, c.finish, c.condition, c.grader, c.grade].join()} className="min-w-0">
-            <Link href={urlCarta(c.id)} className="group block"><CartaImagem base={c.image} nome={c.name} /><span className="mt-2 block truncate text-sm font-medium group-hover:underline">{c.name}</span></Link>
+            <Link href={urlCarta(c.id)} className="group block"><CartaImagem base={c.image} nome={c.name} zoom={false} /><span className="mt-2 block truncate text-sm font-medium group-hover:underline">{c.name}</span></Link>
             <p className="truncate text-xs text-ink-3">{c.set_name} · {c.number} · {IDIOMAS[c.language]}</p>
             <p className="truncate text-xs text-ink-3">{num(c.quantity)}× {acabamento(c.finish)} · {c.condition}{c.grader && ` · ${c.grader} ${c.grade}`}</p>
             <p className="truncate text-xs text-ink-3">{raridade(c.rarity)}</p>
