@@ -65,3 +65,16 @@ O limite é o robots.txt: 6 minutos entre páginas, e ele é respeitado. O que d
 ## Lacrados
 
 A busca da Liga (`?view=cards/search&card=NOME`) lista também produtos (`?view=prod/view&pcode=...`) com menor, médio e maior preço. A fila busca pelo nome de cada coleção nova em português a cada 48 horas e grava os produtos cujo nome traz o nome da coleção: caixas de booster, Treinador Avançado, blisters, boosters, boxes e latas. Sem prefixo no nome, o produto é o nacional; "(ING)", "(JAP)" e outros são importados. Acessórios (dados, sleeves, broches) ficam de fora. Recorte real em `workers/tests/fixtures/liga/produtos.html`.
+
+## Captura pelo navegador (botão "Capturar para o PokeDecks")
+
+Para o que você mesmo abre na Liga, sem esperar a fila: em `/capturar` (menu, conta de administrador) há um botão para arrastar à barra de favoritos. Clicado numa página da Liga, ele abre uma janela do PokeDecks e manda a página por mensagem entre janelas (`postMessage`, aceita só das origens da Liga e do MYP). O site repassa ao job `liga-capturar`, que usa os mesmos leitores da fila:
+
+| Página aberta | O que grava |
+|---|---|
+| Carta (`?view=cards/card&...&ed=...&num=...`) | anúncios por estado, preço geral e resumo de vendas; confere nome, coleção e número antes |
+| Coleção (`?view=cards/search&card=ed=CÓDIGO`) | menor, médio e maior preço de todas as cartas |
+| Busca ou categoria | os lacrados listados |
+| Produto (`?view=prod/view`) | o produto, quando a página publica o preço em JSON-LD |
+
+Nenhuma requisição à Liga sai do PokeDecks nesse caminho: é a navegação de uma pessoa. A página não é guardada; só os preços lidos. Só administradores podem mandar páginas (`/api/captura` confere `is_admin`). Teste de ponta a ponta em `e2e/captura.spec.ts`, com a Liga simulada.

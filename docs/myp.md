@@ -13,6 +13,10 @@ O robots.txt do MYP proíbe `/api/` e o agente ClaudeBot. Por isso o PokeDecks n
 - Trocar de carta desmonta o quadro anterior; cada carta abre o próprio produto.
 - O valor do MYP não entra no histórico, no selo nem na carteira: o produto do MYP pode reunir idiomas, estados e acabamentos diferentes.
 
+## Vincular pelo botão de captura
+
+O mesmo botão de `/capturar`, clicado na página de um produto do MYP (`mypcards.com/pokemon/produto/NÚMERO/nome`), abre a janela do PokeDecks com o número do produto; você escolhe a carta e o vínculo entra aprovado. O PokeDecks não abre nem lê a página do MYP: o número vem do endereço que você estava vendo. Cartas sem vínculo mostram "Procurar no MYP Cards", uma busca no Google restrita aos produtos do MYP.
+
 ## Vínculos conferidos
 
 Os produtos abaixo coincidem em nome, coleção e numeração impressa com o catálogo em português. Ficam em `workers/config/myp.toml` e entram no banco com `python -m workers myp`. Novos vínculos são feitos no admin, conferindo a página do produto.

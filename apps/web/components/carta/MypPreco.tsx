@@ -56,3 +56,16 @@ export function MypPreco({ id, url }: { id: string; url: string }) {
     </section>
   );
 }
+
+/** Carta sem vínculo com o MYP: busca o produto no site deles (pelo Google, sem robô do PokeDecks) e, para o admin,
+ * lembra do botão de captura, que vincula o produto aberto em dois cliques. */
+export function SemMyp({ nome, numero, colecao, admin }: { nome: string; numero: string; colecao: string; admin: boolean }) {
+  const busca = `https://www.google.com/search?q=${encodeURIComponent(`site:mypcards.com/pokemon/produto "${nome}" ${numero} ${colecao}`)}`;
+  return (
+    <p className="fine flex flex-wrap items-center gap-x-3 gap-y-1">
+      <a href={busca} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1">Procurar no MYP Cards<ExternalLink size={13} aria-hidden /></a>
+      {admin && <span>Abriu o produto certo? Use o botão <a className="link" href="/capturar">Capturar para o PokeDecks</a> para vincular.</span>}
+    </p>
+  );
+}
+

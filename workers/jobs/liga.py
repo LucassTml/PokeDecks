@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,7 +12,7 @@ from urllib.parse import parse_qsl, urlsplit
 from psycopg.types.json import Json
 
 from ..adapters.liga import (BASE, URL_EDICOES, Candidato, Edicao, Identidade, LayoutDesconhecido, Liga, PaginaLiga, ProdutoLiga, _numero, confere,
-                             corresponder, normalizar,
+                             corresponder, ler_produtos, normalizar,
                              ler_colecao, ler_pagina, ligar_colecao, ligar_edicoes, url_carta, url_colecao, url_item, url_segura)
 from ..banco import Cambio, Execucao, RitmoBanco, execucao, gravar_precos, reais
 from ..config import carregar
@@ -455,6 +457,76 @@ def liga_importar(conexao, run: Execucao, *, variante: str, arquivo: Path) -> No
     quando = datetime.fromtimestamp(arquivo.stat().st_mtime, timezone.utc)
     linhas = conexao.execute(CARTA, (variante,)).fetchall()
     gravar_paginas(conexao, run, ler_variantes(arquivo.read_bytes(), quando, linhas), linhas)
+
+
+def liga_capturar(conexao, run: Execucao, *, arquivo: Path, url: str) -> None:
+    """Página da Liga que você abriu no navegador e mandou pelo botão "Capturar para o PokeDecks". Nenhuma consulta à
+    Liga: a página já veio do seu navegador. Carta grava os anúncios por estado e as vendas; coleção, o preço de todas
+    as cartas; busca, os lacrados. O resultado sai em JSON na última linha, para o site mostrar."""
+    if not url_segura(url):
+        raise ValueError("A página não é da Liga Pokémon.")
+    html, quando = arquivo.read_bytes(), datetime.now(timezone.utc)
+    consulta = {k: v for k, v in parse_qsl(urlsplit(url).query)}
+    vista, termo = consulta.get("view", ""), consulta.get("card", "")
+    resultado: dict = {"tipo": "desconhecida"}
+    if vista == "cards/card":
+        resultado = capturar_carta(conexao, run, html, quando, consulta)
+    elif vista == "cards/search" and re.fullmatch(r"\s*ed=\S+\s*", termo):
+        codigo = termo.strip()[3:]
+        colecao = conexao.execute("select id from sets where lower(liga_code) = lower(%s) order by language limit 1", (codigo,)).fetchone()
+        if not colecao:
+            raise ValueError(f"Nenhuma coleção do catálogo tem o código {codigo} da Liga.")
+        gravar_colecao(conexao, colecao["id"], codigo, ler_colecao(html), quando, run)
+        conexao.execute("update sets set liga_checked = now() where id = %s", (colecao["id"],))
+        metricas_da_colecao(conexao, colecao["id"])
+        resultado = {"tipo": "colecao", "colecao": colecao["id"]}
+    elif vista == "cards/search":
+        resultado = {"tipo": "busca", "lacrados": gravar_lacrados(conexao, ler_produtos(html), quando, run)}
+    elif vista == "prod/view":
+        produto = ler_produtos_da_pagina(html, url)
+        resultado = {"tipo": "produto", "lacrados": gravar_lacrados(conexao, produto, quando, run) if produto else 0}
+    print("RESULTADO " + json.dumps({**resultado, "contagens": run.contagens}, default=str))
+
+
+def capturar_carta(conexao, run: Execucao, html: bytes, quando, consulta: dict) -> dict:
+    codigo, numero = consulta.get("ed", ""), consulta.get("num", "")
+    if not codigo or not numero:
+        raise ValueError("O endereço da carta não traz a coleção e o número.")
+    achadas = [r for r in conexao.execute("""
+        select c.id, c.number, v.id as variante from cards c join sets s on s.id = c.set_id
+        join card_variants v on v.card_id = c.id and v.is_primary where lower(s.liga_code) = lower(%s)""", (codigo,)).fetchall()
+        if _numero(r["number"]) == _numero(numero)]
+    if len(achadas) != 1:
+        raise ValueError(f"Não achei no catálogo a carta {numero} da coleção {codigo} da Liga.")
+    linhas = conexao.execute(CARTA, (achadas[0]["variante"],)).fetchall()
+    carta = linhas[0]
+    paginas = ler_variantes(html, quando, linhas)
+    if not confere(paginas[carta["variant_id"]], [carta["name_en"], carta["name"]], carta["liga_code"], carta["number"]):
+        raise ValueError("A página aberta não tem o mesmo nome, coleção e número da carta do catálogo.")
+    # O link guardado é o já conhecido; sem vínculo, o montado pelo código e número (a página acabou de conferir).
+    url = next((r["url"] for r in linhas if r["status"] in ("approved", "automatic") and r["url"]), None) \
+        or url_carta(carta["name_en"] or carta["name"], carta["number"], carta["official"], carta["liga_code"])
+    situacao, contagens = gravar_carta(conexao, linhas, url, paginas)
+    run.contagens.update(contagens)
+    from .metricas import metricas
+    metricas(conexao, run, variantes=[r["variant_id"] for r in linhas])
+    return {"tipo": "carta", "carta": carta["card_id"], "situacao": situacao}
+
+
+def ler_produtos_da_pagina(html: bytes, url: str) -> list[ProdutoLiga]:
+    """Página de um produto: o nome vem do endereço e o preço do resumo publicado (JSON-LD), quando houver."""
+    from ..adapters.liga import _json_ld, tipo_do_produto, REGIOES
+    from bs4 import BeautifulSoup
+    consulta = dict(parse_qsl(urlsplit(url).query))
+    codigo, rotulo = consulta.get("pcode", ""), consulta.get("prod", "")
+    menor, maior, _ = _json_ld(BeautifulSoup(html, "html.parser"))
+    prefixo = re.match(r"\(([A-Z-]+)\)\s*", rotulo)
+    nome = rotulo[prefixo.end():] if prefixo else rotulo
+    tipo = tipo_do_produto(nome)
+    if not codigo.isdigit() or not tipo or menor is None:
+        return []
+    return [ProdutoLiga(codigo=codigo, nome=nome, regiao=REGIOES.get(prefixo[1], prefixo[1].lower()) if prefixo else "br",
+                        tipo=tipo, url=url, imagem=None, menor=menor, medio=None, maior=maior)]
 
 
 def liga_reprocessar(conexao, run: Execucao, *, dia: str) -> None:

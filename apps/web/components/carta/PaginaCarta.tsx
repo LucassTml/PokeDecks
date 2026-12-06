@@ -16,11 +16,13 @@ import { CartaInclinada } from './CartaInclinada';
 import { ColetaLiga } from './ColetaLiga';
 import { Explicacao } from './Explicacao';
 import { GraficoPreco } from './GraficoPreco';
-import { MypPreco, vinculoMypValido } from './MypPreco';
+import { MypPreco, SemMyp, vinculoMypValido } from './MypPreco';
+import { useSessao } from '../Sessao';
 import { Comparacao, ResumoVendas, TabelaFontes } from './Tabelas';
 
 export function PaginaCarta({ inicial, curva, hoje, ia, sugestoes }: { inicial: DadosCarta; curva: PontoCurva[]; hoje: string; ia: boolean; sugestoes?: Sugestoes }) {
   const [dados, setDados] = useState(inicial);
+  const { admin } = useSessao();
   const { carta, variantes } = dados;
   const pedida = useSearchParams().get('v');
   const variante = variantes.find(v => v.finish === pedida) ?? variantes[0];
@@ -101,7 +103,7 @@ export function PaginaCarta({ inicial, curva, hoje, ia, sugestoes }: { inicial: 
           )}
 
           <Acoes carta={carta} variantes={variantes} variante={id} preco={m?.price_brl ?? null} />
-          {myp && <MypPreco id={myp.external_id!} url={myp.url!} />}
+          {myp ? <MypPreco id={myp.external_id!} url={myp.url!} /> : <SemMyp nome={carta.name} numero={carta.number} colecao={carta.set_name} admin={admin} />}
         </div>
       </div>
 

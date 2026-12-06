@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BarChart3, CalendarDays, GitCompareArrows, Heart, House, LayoutGrid, Menu, Moon, Package, ScanLine, Settings2, ShoppingCart, Sun, UserRound, Wallet, X } from 'lucide-react';
+import { BarChart3, Bookmark, CalendarDays, GitCompareArrows, Heart, House, LayoutGrid, Menu, Moon, Package, ScanLine, Settings2, ShoppingCart, Sun, UserRound, Wallet, X } from 'lucide-react';
 import { Busca } from './Busca';
 import { ProvedorSessao, useSessao } from './Sessao';
 
@@ -44,7 +44,7 @@ function Moldura({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
   }, []);
-  const extras = [...EXTRA, ...(admin ? [{ href: '/admin', nome: 'Admin', icone: Settings2 }] : [])];
+  const extras = [...EXTRA, ...(admin ? [{ href: '/capturar', nome: 'Capturar da Liga', icone: Bookmark }, { href: '/admin', nome: 'Admin', icone: Settings2 }] : [])];
   const marca = (href: string, base: string) => `${base} ${ativa(rota, href) ? 'text-accent' : 'text-ink-2 hover:text-ink'}`;
   return (
     <>

@@ -24,6 +24,8 @@ JOBS = {
                           "Põe na fila da Liga as cartas em carteiras, desejos e mais vistas", {}),
     "liga-importar": (liga.liga_importar, "Lê uma página da Liga salva por você",
                       {"--variante": {"required": True}, "--arquivo": {"required": True, "type": Path}}),
+    "liga-capturar": (liga.liga_capturar, "Grava uma página da Liga mandada pelo botão de captura do site",
+                      {"--arquivo": {"required": True, "type": Path}, "--url": {"required": True}}),
     "liga-reprocessar": (liga.liga_reprocessar, "Reprocessa as respostas brutas de um dia", {"--dia": {"required": True}}),
     "liga-colecoes": (liga.liga_colecoes, "Códigos das coleções e lançamentos na Liga", {}),
     "liga-links": (liga.liga_links, "Sugere links pelo código da coleção", {"--colecao": {"required": True}}),

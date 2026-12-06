@@ -39,7 +39,8 @@ export function Myp() {
   }
   return (
     <section aria-labelledby="t-myp" className="flex flex-col gap-5">
-      <div><Titulo id="t-myp" ajuda="O número do produto do MYP não pode ser deduzido: abra o produto certo no site do MYP e cole o link. O widget só aparece em cartas com vínculo aprovado.">MYP Cards</Titulo>
+      <div><Titulo id="t-myp" ajuda="O número do produto do MYP não pode ser deduzido: abra o produto certo no site do MYP e cole o link, ou use o botão de captura na página do produto. O widget só aparece em cartas com vínculo aprovado.">MYP Cards</Titulo>
+        <p className="fine mt-1">Mais rápido: instale o botão em <a className="link" href="/capturar">Capturar da Liga e do MYP</a> e clique nele na página do produto no MYP.</p>
         <div className="panel flex flex-col gap-4 p-4">
           {carta ? (
             <form onSubmit={salvar} className="grid gap-3">
