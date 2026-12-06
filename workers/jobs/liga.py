@@ -191,18 +191,19 @@ def liga(conexao, run: Execucao, *, prioritarias: bool = False, limite: int | No
 
 
 def enfileirar_novas(conexao, cfg: dict) -> int:
-    """Lê antes as cartas mais valiosas das coleções novas em português: são as mais abertas no site, e a página
-    já abre com os preços por estado, sem esperar a fila."""
+    """Base das coleções novas em português: a página de cada carta (preço por estado e vendas), das mais valiosas
+    para as mais baratas, relida a cada `liga_novas_dias`. Quem abre a carta já encontra tudo, sem esperar a fila."""
     return conexao.execute("""
         insert into collection_requests (variant_id, requester, priority)
-        select m.variant_id, 'colecoes_novas', 1 from variant_market vm
-        join card_variants v on v.id = vm.variant_id and v.is_primary join cards c on c.id = v.card_id
+        select m.variant_id, 'colecoes_novas', 1 from card_variants v
+        left join variant_market vm on vm.variant_id = v.id join cards c on c.id = v.card_id
         join sets s on s.id = c.set_id
         join source_mappings m on m.variant_id = v.id and m.source = 'liga' and m.status in ('approved', 'automatic')
-        where s.language = 'pt' and s.release_date > current_date - make_interval(months => %(meses)s)
-          and vm.price_brl >= %(minimo)s and (m.checked_at is null or m.checked_at < now() - interval '24 hours')
-        order by vm.price_brl desc limit %(limite)s on conflict do nothing""",
-        {"meses": cfg["liga_novas_meses"], "minimo": cfg["liga_novas_preco_minimo"], "limite": cfg["liga_novas_por_dia"]}).rowcount
+        where v.is_primary and s.language = 'pt' and s.release_date > current_date - make_interval(months => %(meses)s)
+          and coalesce(vm.price_brl, 0) >= %(minimo)s and (m.checked_at is null or m.checked_at < now() - make_interval(days => %(dias)s))
+        order by vm.price_brl desc nulls last limit %(limite)s on conflict do nothing""",
+        {"meses": cfg["liga_novas_meses"], "minimo": cfg["liga_novas_preco_minimo"], "limite": cfg["liga_novas_por_dia"],
+         "dias": cfg["liga_novas_dias"]}).rowcount
 
 
 def proxima_colecao(conexao) -> dict | None:
@@ -221,9 +222,10 @@ def proxima_colecao(conexao) -> dict | None:
           where g.card_id is not null or x.card_id is not null group by 1)
         select s.id, s.liga_code from sets s left join interesse i on i.set_id = s.id
         where s.liga_code is not null and (s.liga_checked is null or s.liga_checked < now() - make_interval(hours => %s))
-        order by coalesce(i.guardada, false) desc, coalesce(i.visitas, 0) desc, s.liga_checked nulls first,
+        order by (s.language = 'pt' and s.release_date > current_date - make_interval(months => %s)) desc,
+                 coalesce(i.guardada, false) desc, coalesce(i.visitas, 0) desc, s.liga_checked nulls first,
                  (s.id = any (%s)) desc, s.release_date desc nulls last limit 1""",
-        (cfg["rodizio"]["liga_colecao_horas"], recorte)).fetchone()
+        (cfg["rodizio"]["liga_colecao_horas"], cfg["rodizio"]["liga_novas_meses"], recorte)).fetchone()
 
 
 def coletar_colecao(conexao, fonte: Liga, colecao: dict, run: Execucao) -> None:

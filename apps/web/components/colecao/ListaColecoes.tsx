@@ -14,7 +14,8 @@ export function Logo({ c }: { c: Pick<Colecao, 'logo' | 'name'> }) {
 }
 
 export function ListaColecoes({ colecoes }: { colecoes: Colecao[] }) {
-  const [idioma, setIdioma] = useState<'' | 'pt' | 'ja'>('');
+  // Abre nas coleções em português (as mesmas das americanas, com o nome em inglês embaixo); as japonesas ficam a um clique.
+  const [idioma, setIdioma] = useState<'' | 'pt' | 'ja'>('pt');
   const [era, setEra] = useState('');
   const [texto, setTexto] = useState('');
   const [ordem, setOrdem] = useState('data');
@@ -29,7 +30,7 @@ export function ListaColecoes({ colecoes }: { colecoes: Colecao[] }) {
   return (
     <>
       <div className="mb-6 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
-        <div role="group" aria-label="Idioma" className="flex gap-2">{([['', 'Todas'], ['pt', 'PT-BR'], ['ja', 'JP']] as const).map(([v, n]) => <button key={v} type="button" className="chip min-h-11" aria-pressed={idioma === v} onClick={() => { setIdioma(v); setEra(''); }}>{n}</button>)}</div>
+        <div role="group" aria-label="Idioma" className="flex gap-2">{([['pt', 'Brasil e EUA'], ['ja', 'Japão'], ['', 'Todas']] as const).map(([v, n]) => <button key={v} type="button" className="chip min-h-11" aria-pressed={idioma === v} onClick={() => { setIdioma(v); setEra(''); }}>{n}</button>)}</div>
         <label className="label">Era<select className="field" value={era} onChange={e => setEra(e.target.value)}><option value="">Todas</option>{eras.map(e => <option key={e}>{e}</option>)}</select></label>
         <label className="label">Ordenar por<select className="field" value={ordem} onChange={e => setOrdem(e.target.value)}><option value="data">Lançamento</option><option value="valor">Valor total</option><option value="nome">Nome</option></select></label>
         <label className="label">Filtrar por nome<input className="field" value={texto} onChange={e => setTexto(e.target.value)} placeholder="151, Evoluções Prismáticas…" /></label>
@@ -43,6 +44,7 @@ export function ListaColecoes({ colecoes }: { colecoes: Colecao[] }) {
               <span className="flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden"><Logo c={c} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{c.name}</span>
+                {c.language === 'pt' && c.name_en && c.name_en !== c.name && <span className="block truncate text-xs text-ink-2">{c.name_en}</span>}
                 <span className="block truncate text-xs text-ink-3">{[c.series, IDIOMAS[c.language]].filter(Boolean).join(' · ')}</span>
                 <span className="block text-xs text-ink-3">{c.release_date ? data(c.release_date) : 'Data não informada'} · {num(c.cards)} cartas</span>
                 <span className="mt-1 block text-sm font-semibold">{c.value_brl == null ? <span className="font-normal text-ink-3">Sem cotação</span> : brl(c.value_brl)}</span>

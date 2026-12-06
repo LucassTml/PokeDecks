@@ -77,6 +77,10 @@
   .group:hover .carta-viva, .group:focus-visible .carta-viva { transform: translateY(-6px) rotate(-1.2deg) scale(1.03); box-shadow: 0 16px 30px -12px rgb(0 0 0 / 0.45); }
   .group:hover .carta-viva::after, .group:focus-visible .carta-viva::after { transform: translateX(130%); transition: transform 0.7s ease-out; }
 
+  /* Carta ampliada ao parar o mouse numa lista: cresce a partir da miniatura. */
+  .carta-ampliada { animation: ampliar 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes ampliar { from { opacity: 0; transform: scale(0.6) translateY(6px); } to { opacity: 1; transform: none; } }
+
   /* Imagem grande da carta: inclina acompanhando o ponteiro, com um reflexo no ponto de luz. */
   .carta-3d { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .carta-3d[data-ativa] { transition: transform 0.08s linear; }

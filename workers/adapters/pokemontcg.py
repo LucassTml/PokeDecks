@@ -26,11 +26,16 @@ def numero(valor: str) -> str:
     return str(int(local)) if local.isdigit() else re.sub(r"^([A-Z]+)0*(\d)", r"\1\2", local)
 
 
+# Nomes que o TCGdex e o pokemontcg.io escrevem diferente (TCGdex → pokemontcg.io).
+APELIDOS = {"svpblackstarpromos": "scarletandvioletblackstarpromos", "scarletandvioletenergy": "scarletandvioletenergies",
+            "30thclassiccollection": "30thcelebrationclassiccollection", "swshblackstarpromos": "swshblackstarpromos"}
+
+
 def corresponder(colecoes: list[dict], nome_en: str | None, lancamento: date | None) -> dict | None:
     """Coleção em inglês de mesmo nome; sem nome em inglês, a única lançada no mesmo dia. Com nome e sem par, nenhuma:
     promos e coleções especiais saem no mesmo dia da principal e ganhariam o logo dela."""
     if nome_en:
-        alvo = normalizar(nome_en)
+        alvo = APELIDOS.get(normalizar(nome_en), normalizar(nome_en))
         return next((c for c in colecoes if normalizar(c["name"]) == alvo), None)
     if lancamento:
         mesmo_dia = [c for c in colecoes if c["releaseDate"].replace("/", "-") == lancamento.isoformat()]
