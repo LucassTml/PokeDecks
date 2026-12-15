@@ -17,6 +17,7 @@ import asyncio
 import json
 import os
 import signal
+import ipaddress
 import socket
 import sys
 import time
@@ -254,7 +255,14 @@ def _campo(cabecalho: bytes, nome: bytes) -> bytes:
 
 
 def _com_ip(cabecalho: bytes, ip: str) -> bytes:
-    """Troca qualquer X-Forwarded-For vindo do navegador pelo IP real da conexão."""
+    """Troca qualquer X-Forwarded-For vindo do navegador pelo IP real da conexão.
+    Pelo Tailscale Funnel a conexão vem do tailscaled local, que já troca o X-Forwarded-For pelo IP do visitante."""
+    if ip in ("127.0.0.1", "::1") and _campo(cabecalho, b"tailscale-funnel-request"):
+        visitante = _campo(cabecalho, b"x-forwarded-for").decode("latin-1").split(",")[0].strip()
+        try:
+            ip = str(ipaddress.ip_address(visitante))
+        except ValueError:
+            pass
     linhas = [l for l in cabecalho[:-4].split(b"\r\n") if not l.lower().startswith((b"x-forwarded-for:", b"x-real-ip:"))]
     linhas.insert(1, f"X-Forwarded-For: {ip}".encode())
     return b"\r\n".join(linhas) + b"\r\n\r\n"

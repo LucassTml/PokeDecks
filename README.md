@@ -1,8 +1,23 @@
 # PokeDecks
 
+**Acesse: https://lucas-nitroan51553.tailef67b5.ts.net**
+
+> [!NOTE]
+> O site roda no meu computador de casa e chega à internet por um [Tailscale Funnel](https://tailscale.com/kb/1223/funnel), sem servidor na nuvem. Se o link não abrir, o computador provavelmente está desligado: tente de novo mais tarde. A primeira visita depois de um tempo parado pode levar alguns segundos, porque o site acorda sob demanda.
+
 Preços de cartas de Pokémon TCG em português e japonês, com histórico, selo de confiabilidade, carteira, desejos e alertas. Os dados vêm da Liga Pokémon, do TCGplayer (via tcgcsv), do Cardmarket (via TCGdex), do Yuyu-tei e do câmbio PTAX do Banco Central. O MYP Cards aparece como consulta opcional pelo widget oficial.
 
 Nenhum preço é inventado: sem leitura, o campo fica vazio e a página diz por quê. Detalhes em [docs/fontes.md](docs/fontes.md) e [docs/decisoes.md](docs/decisoes.md).
+
+| Início | Busca |
+|---|---|
+| ![Página inicial com as coleções novas](docs/prints/inicio.png) | ![Busca por "charizard" com preço, selo e variação de cada carta](docs/prints/buscar.png) |
+
+| Carta | Mercado |
+|---|---|
+| ![Página da carta com preço da Liga, selo de confiabilidade, preço justo e histórico](docs/prints/carta.png) | ![Índices do mercado com gráfico](docs/prints/mercado.png) |
+
+<p align="center"><img src="docs/prints/celular.png" alt="Página da carta no celular" width="280"></p>
 
 ## Estrutura
 
